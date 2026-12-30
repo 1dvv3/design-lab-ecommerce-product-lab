@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="luxury">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not found, Orra Bottle One</title>
+<meta name="description" content="Fictional demo store for the Orra Bottle One. Same product and cart, five storefront skins: luxury, streetwear, infomercial, techy dark, editorial.">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700&family=Cormorant+Garamond:wght@300;500&family=IBM+Plex+Mono:wght@400;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/style.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("orra-theme")||"luxury"}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#product">Skip to product</a>
+<div class="promo-strip" aria-hidden="true">But wait, there is more. Free standard delivery over $90, demo store, no real orders</div>
+<header class="site">
+  <div class="wrap bar">
+    <a class="brand" href="./index.html">Orra<small>Bottle One, demo store</small></a>
+    <nav class="main" aria-label="Main">
+      <a href="./index.html#product">Product</a>
+      <a href="./index.html#story">Story</a>
+      <a href="./index.html#reviews">Reviews</a>
+      <a href="./cart.html">Cart page</a>
+    </nav>
+    <button type="button" class="cart-btn open-cart" aria-haspopup="dialog">Cart<span class="cart-count" aria-label="items in cart">0</span></button>
+  </div>
+  <div class="theme-row">
+    <div class="wrap" role="group" aria-label="Storefront skin">
+      <span class="label">Storefront skin</span>
+      <button type="button" class="theme-btn" data-set-theme="luxury" aria-pressed="true">Luxury minimal</button>
+      <button type="button" class="theme-btn" data-set-theme="streetwear" aria-pressed="false">Streetwear brutalist</button>
+      <button type="button" class="theme-btn" data-set-theme="infomercial" aria-pressed="false">Tacky infomercial</button>
+      <button type="button" class="theme-btn" data-set-theme="techy" aria-pressed="false">Techy dark</button>
+      <button type="button" class="theme-btn" data-set-theme="editorial" aria-pressed="false">Editorial</button>
+    </div>
+  </div>
+</header>
+
+<main class="page"><div class="wrap"><h1>That shelf is empty</h1><p class="lede">The page you asked for is not in this store. The bottle, however, is.</p><p style="margin-top:28px"><a class="btn" href="./index.html">Back to the Bottle One</a></p></div></main>
+<footer class="site"><div class="wrap"><span>Orra is a fictional brand in a design lab. No real orders, no real payment.</span><span><a href="./index.html#product">Product</a> · <a href="./cart.html">Cart</a> · <a href="./checkout.html">Checkout demo</a></span></div></footer>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+  <div class="drawer-head">
+    <h2 id="drawer-title">Your cart</h2>
+    <button type="button" class="icon-btn" id="drawer-close" aria-label="Close cart">✕</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot" id="drawer-foot"></div>
+</aside>
+
+<dialog class="lightbox" id="lightbox" aria-label="Large product view">
+  <div class="lb-inner">
+    <button type="button" class="icon-btn lb-close" id="lb-close" aria-label="Close large view">✕</button>
+    <div class="lb-stage" id="lb-stage"></div>
+    <p style="margin-top:16px;color:var(--muted)">Orra Bottle One, drawn as SVG in the selected colourway and size. Press Escape to close.</p>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="./js/app.js"></script>
+</body>
+</html>

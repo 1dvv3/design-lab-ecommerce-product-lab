@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="luxury">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout demo, Orra Bottle One</title>
+<meta name="description" content="Fictional demo store for the Orra Bottle One. Same product and cart, five storefront skins: luxury, streetwear, infomercial, techy dark, editorial.">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700&family=Cormorant+Garamond:wght@300;500&family=IBM+Plex+Mono:wght@400;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/style.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("orra-theme")||"luxury"}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#product">Skip to product</a>
+<div class="promo-strip" aria-hidden="true">But wait, there is more. Free standard delivery over $90, demo store, no real orders</div>
+<header class="site">
+  <div class="wrap bar">
+    <a class="brand" href="./index.html">Orra<small>Bottle One, demo store</small></a>
+    <nav class="main" aria-label="Main">
+      <a href="./index.html#product">Product</a>
+      <a href="./index.html#story">Story</a>
+      <a href="./index.html#reviews">Reviews</a>
+      <a href="./cart.html">Cart page</a>
+    </nav>
+    <button type="button" class="cart-btn open-cart" aria-haspopup="dialog">Cart<span class="cart-count" aria-label="items in cart">0</span></button>
+  </div>
+  <div class="theme-row">
+    <div class="wrap" role="group" aria-label="Storefront skin">
+      <span class="label">Storefront skin</span>
+      <button type="button" class="theme-btn" data-set-theme="luxury" aria-pressed="true">Luxury minimal</button>
+      <button type="button" class="theme-btn" data-set-theme="streetwear" aria-pressed="false">Streetwear brutalist</button>
+      <button type="button" class="theme-btn" data-set-theme="infomercial" aria-pressed="false">Tacky infomercial</button>
+      <button type="button" class="theme-btn" data-set-theme="techy" aria-pressed="false">Techy dark</button>
+      <button type="button" class="theme-btn" data-set-theme="editorial" aria-pressed="false">Editorial</button>
+    </div>
+  </div>
+</header>
+
+<main class="page"><div class="wrap">
+<h1>Checkout</h1>
+<p class="lede">Three steps: your details, delivery, payment. Every field is validated in the browser.</p>
+<div class="demo-note"><b>Front-end demo only.</b> Nothing is sent anywhere and no payment is taken. Use the test card <b>4242 4242 4242 4242</b>, any future expiry, any 3 digit CVC. Never type a real card into a demo.</div>
+<div class="steps" aria-label="Checkout progress">
+  <span class="step-chip" aria-current="step">1. Details</span>
+  <span class="step-chip">2. Delivery</span>
+  <span class="step-chip">3. Payment</span>
+</div>
+<div class="two-col">
+<div>
+<form id="checkout-form" novalidate>
+  <section class="panel" id="step-1" aria-label="Your details"><h2>Your details</h2>
+    <div class="form-grid">
+      <div class="field full"><label for="co-email">Email</label><input id="co-email" type="email" autocomplete="email" placeholder="you@example.com"><span class="error">Enter a valid email address.</span></div>
+      <div class="field full"><label for="co-name">Full name</label><input id="co-name" autocomplete="name" placeholder="Alex Rivers"><span class="error">Enter your name.</span></div>
+      <div class="field full"><label for="co-address">Street address</label><input id="co-address" autocomplete="street-address" placeholder="14 Banksia Street"><span class="error">Enter a street address.</span></div>
+      <div class="field"><label for="co-city">Suburb or city</label><input id="co-city" autocomplete="address-level2" placeholder="Newtown"><span class="error">Enter a suburb or city.</span></div>
+      <div class="field"><label for="co-postcode">Postcode</label><input id="co-postcode" inputmode="numeric" autocomplete="postal-code" placeholder="2042"><span class="error">Australian postcodes are 4 digits.</span></div>
+    </div>
+    <div class="form-actions"><a class="btn ghost" href="./cart.html">Back to cart</a><button type="button" class="btn primary-cta" id="to-step-2">Continue to delivery</button></div>
+  </section>
+
+  <section class="panel" id="step-2" aria-label="Delivery" hidden><h2>Delivery</h2>
+    <div style="display:grid;gap:14px">
+      <label class="radio-card"><input type="radio" name="delivery" value="standard" checked><span><b>Standard</b><span>3 to 5 business days. Free over $90 after discounts, otherwise $9.</span></span><span class="rc-price money">$9 / free</span></label>
+      <label class="radio-card"><input type="radio" name="delivery" value="express"><span><b>Express</b><span>1 to 2 business days, tracked. Flat rate in this demo.</span></span><span class="rc-price money">$16.00</span></label>
+      <label class="radio-card"><input type="radio" name="delivery" value="pickup"><span><b>Pickup, fictional studio</b><span>Ready next business day. Counts as standard pricing in the totals.</span></span><span class="rc-price money">$9 / free</span></label>
+    </div>
+    <div class="form-actions"><button type="button" class="btn ghost" id="back-step-1">Back</button><button type="button" class="btn primary-cta" id="to-step-3">Continue to payment</button></div>
+  </section>
+
+  <section class="panel" id="step-3" aria-label="Payment" hidden><h2>Payment, demo</h2>
+    <div class="form-grid">
+      <div class="field full"><label for="co-cardname">Name on card</label><input id="co-cardname" autocomplete="cc-name" placeholder="Alex Rivers"><span class="error">Enter the name on the card.</span></div>
+      <div class="field full"><label for="co-card">Card number</label><input id="co-card" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242"><span class="hint">Demo card only. A checksum runs locally, nothing is transmitted.</span><span class="error">That card number fails the checksum. Try 4242 4242 4242 4242.</span></div>
+      <div class="field"><label for="co-expiry">Expiry, MM/YY</label><input id="co-expiry" inputmode="numeric" autocomplete="cc-exp" placeholder="12/28"><span class="error">Enter a future expiry as MM/YY.</span></div>
+      <div class="field"><label for="co-cvc">CVC</label><input id="co-cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123"><span class="error">CVC is 3 or 4 digits.</span></div>
+    </div>
+    <div class="form-actions"><button type="button" class="btn ghost" id="back-step-2">Back</button><button type="submit" class="btn primary-cta" id="place-order">Place demo order</button></div>
+  </section>
+</form>
+
+<section class="panel confirm" id="confirmation" hidden aria-label="Order confirmation">
+  <h2>Order confirmed, in fiction</h2>
+  <p>Order number <span class="order-no" id="confirm-order">ORRA-000000</span></p>
+  <ul class="buy-points">
+    <li><span>Confirmation sent to</span><b id="confirm-email"></b></li>
+    <li><span>Total charged</span><b class="money" id="confirm-total"></b></li>
+    <li><span>Delivery</span><b id="confirm-delivery"></b></li>
+    <li><span>Real charge</span><b>None. This is a front-end demo.</b></li>
+  </ul>
+  <p style="margin-top:24px"><a class="btn" href="./index.html#product">Shop again</a></p>
+</section>
+</div>
+
+<aside class="panel" aria-label="Order summary"><h2>Order summary</h2>
+  <div id="checkout-lines"></div>
+  <div id="checkout-summary" style="margin-top:18px"></div>
+</aside>
+</div>
+</div></main>
+<footer class="site"><div class="wrap"><span>Orra is a fictional brand in a design lab. No real orders, no real payment.</span><span><a href="./index.html#product">Product</a> · <a href="./cart.html">Cart</a> · <a href="./checkout.html">Checkout demo</a></span></div></footer>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+  <div class="drawer-head">
+    <h2 id="drawer-title">Your cart</h2>
+    <button type="button" class="icon-btn" id="drawer-close" aria-label="Close cart">✕</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot" id="drawer-foot"></div>
+</aside>
+
+<dialog class="lightbox" id="lightbox" aria-label="Large product view">
+  <div class="lb-inner">
+    <button type="button" class="icon-btn lb-close" id="lb-close" aria-label="Close large view">✕</button>
+    <div class="lb-stage" id="lb-stage"></div>
+    <p style="margin-top:16px;color:var(--muted)">Orra Bottle One, drawn as SVG in the selected colourway and size. Press Escape to close.</p>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="./js/app.js"></script>
+</body>
+</html>

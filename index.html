@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="luxury">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orra Bottle One, one bottle five storefronts</title>
+<meta name="description" content="Fictional demo store for the Orra Bottle One. Same product and cart, five storefront skins: luxury, streetwear, infomercial, techy dark, editorial.">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700&family=Cormorant+Garamond:wght@300;500&family=IBM+Plex+Mono:wght@400;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/style.css">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("orra-theme")||"luxury"}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#product">Skip to product</a>
+<div class="promo-strip" aria-hidden="true">But wait, there is more. Free standard delivery over $90, demo store, no real orders</div>
+<header class="site">
+  <div class="wrap bar">
+    <a class="brand" href="./index.html">Orra<small>Bottle One, demo store</small></a>
+    <nav class="main" aria-label="Main">
+      <a href="./index.html#product">Product</a>
+      <a href="./index.html#story">Story</a>
+      <a href="./index.html#reviews">Reviews</a>
+      <a href="./cart.html">Cart page</a>
+    </nav>
+    <button type="button" class="cart-btn open-cart" aria-haspopup="dialog">Cart<span class="cart-count" aria-label="items in cart">0</span></button>
+  </div>
+  <div class="theme-row">
+    <div class="wrap" role="group" aria-label="Storefront skin">
+      <span class="label">Storefront skin</span>
+      <button type="button" class="theme-btn" data-set-theme="luxury" aria-pressed="true">Luxury minimal</button>
+      <button type="button" class="theme-btn" data-set-theme="streetwear" aria-pressed="false">Streetwear brutalist</button>
+      <button type="button" class="theme-btn" data-set-theme="infomercial" aria-pressed="false">Tacky infomercial</button>
+      <button type="button" class="theme-btn" data-set-theme="techy" aria-pressed="false">Techy dark</button>
+      <button type="button" class="theme-btn" data-set-theme="editorial" aria-pressed="false">Editorial</button>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="hero" aria-label="Introduction">
+  <div class="hero-word" aria-hidden="true">ORRA</div>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <h1>Cold at knock-off. Hot at the summit.</h1>
+      <p class="lede">One steel bottle, drawn live in five colourways, sold through five storefronts. Switch the skin above. The product, the price and your cart stay exactly the same.</p>
+      <div class="row">
+        <a class="btn primary-cta" href="#product">Shop the Bottle One</a>
+        <a class="btn ghost" href="#reviews">Read reviews</a>
+      </div>
+      <p class="note">Fictional demo store. Prices in AUD, no real orders, checkout takes no payment.</p>
+    </div>
+    <div>
+      <div class="ring-stage" id="ring-stage" tabindex="0" role="group" aria-label="Rotating ring of Bottle One colourways. Drag, or use left and right arrow keys.">
+        <div class="ring" id="ring"></div>
+      </div>
+      <p class="ring-hint">Drag the ring, or focus it and use arrow keys. It pauses on hover.</p>
+    </div>
+  </div>
+</section>
+
+<section class="product" id="product" aria-label="Product">
+  <div class="wrap product-grid">
+    <div>
+      <div class="gallery-stage" id="gallery-stage" tabindex="0" role="button" aria-label="Product image. Hover to magnify, press Enter to open the large view.">
+        <span class="stage-tag" id="stage-tag">Clay · 750 ml</span>
+        <span class="starburst" aria-hidden="true">Half price-ish!</span>
+        <div class="zoom-inner" id="stage-inner"></div>
+      </div>
+      <div class="thumbs" role="group" aria-label="Gallery view">
+        <button type="button" class="thumb" data-view="front" aria-pressed="true">Front</button>
+        <button type="button" class="thumb" data-view="cap" aria-pressed="false">Cap detail</button>
+        <button type="button" class="thumb" data-view="grip" aria-pressed="false">Grip ring</button>
+        <button type="button" class="thumb" data-view="base" aria-pressed="false">Base ring</button>
+      </div>
+      <p class="note" style="color:var(--muted);font-size:14px;margin-top:12px">Imagery is layered SVG drawn per colourway and size, so what you see is the combination you are buying.</p>
+    </div>
+
+    <div class="buy">
+      <h2>Orra Bottle One</h2>
+      <p class="sub">Double-wall vacuum steel, a quarter-turn cap that seals sideways in a bag, and a grip ring that works with wet hands. Three sizes, five colours, no coating inside to flake.</p>
+      <div class="rating-line"><span class="stars" aria-hidden="true">★★★★☆</span><span>4.1 average from 12 fictional reviews</span><a href="#reviews">Read them</a></div>
+      <div class="price-row">
+        <span class="price money" id="price">$64.00</span>
+        <span class="was money" id="was-price">$127.00</span>
+        <span class="stock ok" id="stock" role="status">In stock</span>
+      </div>
+
+      <fieldset>
+        <legend>Colour: <span class="sel" id="sel-colour-name">Clay</span></legend>
+        <div class="swatches" id="swatches"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Size: <span class="sel" id="sel-size-name">750 ml</span></legend>
+        <div class="sizes">
+          <button type="button" class="size-btn" data-size="500" aria-pressed="false"><b>500 ml</b><span>$54.00</span></button>
+          <button type="button" class="size-btn" data-size="750" aria-pressed="true"><b>750 ml</b><span>$64.00</span></button>
+          <button type="button" class="size-btn" data-size="1000" aria-pressed="false"><b>1 litre</b><span>$74.00</span></button>
+        </div>
+      </fieldset>
+
+      <div class="qty-row">
+        <span class="qty" aria-label="Quantity">
+          <button type="button" id="qty-dec" aria-label="Decrease quantity">−</button>
+          <output id="qty-out" aria-label="Selected quantity">1</output>
+          <button type="button" id="qty-inc" aria-label="Increase quantity">+</button>
+        </span>
+        <button type="button" class="btn primary-cta" id="add-btn">Add to cart</button>
+      </div>
+      <div class="qty-row">
+        <button type="button" class="btn ghost" id="buy-now-btn" style="flex:1">Buy now, demo checkout</button>
+      </div>
+
+      <ul class="buy-points">
+        <li><span>Delivery</span><b>Free standard over $90, otherwise $9</b></li>
+        <li><span>Promo</span><b>ORRA10 for 10% off, try it in the cart</b></li>
+        <li><span>Returns</span><b>60 days, fictional but generous</b></li>
+        <li><span>Warranty</span><b>5 years on the seal and vacuum</b></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div class="stack" id="story">
+  <section class="field-section f-orange">
+    <div class="wrap cols">
+      <div><div class="giant">Cold</div>
+      <p class="body">Ice water filled at 7am still rattles at 4pm. The vacuum gap is 4mm of nothing, which turns out to be an excellent insulator.</p></div>
+      <div class="fact"><b>24 hrs</b>cold retention in the fictional lab test at 32 degrees ambient.</div>
+    </div>
+  </section>
+  <section class="field-section f-sage">
+    <div class="wrap cols">
+      <div><div class="giant">Hot</div>
+      <p class="body">Tea poured at the trailhead is still too hot at the first lookout. The cap is insulated too, because most heat leaves through the lid.</p></div>
+      <div class="fact"><b>12 hrs</b>above 60 degrees, starting from a 95 degree fill.</div>
+    </div>
+  </section>
+  <section class="field-section f-pink">
+    <div class="wrap cols">
+      <div><div class="giant">Sealed</div>
+      <p class="body">Quarter turn, silicone seal, sideways in a tote next to a laptop. The cap clicks once when it is properly closed, so you can check by feel.</p></div>
+      <div class="fact"><b>0 leaks</b>in 500 tumble cycles in the demo test rig.</div>
+    </div>
+  </section>
+  <section class="field-section f-slate">
+    <div class="wrap cols">
+      <div><div class="giant">Held</div>
+      <p class="body">A grip ring at the balance point, a base ring that stops the slide on train tray tables, and a mouth wide enough for fridge ice and a brush.</p></div>
+      <div class="fact"><b>54 mm</b>mouth diameter, fits standard ice cubes.</div>
+    </div>
+  </section>
+</div>
+
+<section class="specs" aria-label="Specifications and details">
+  <div class="wrap specs-grid">
+    <div>
+      <h2>Specifications</h2>
+      <table class="spec-table">
+        <tr><th scope="row">Body</th><td>18/8 stainless steel, double wall, vacuum insulated</td></tr>
+        <tr><th scope="row">Finish</th><td>Powder coat, five colourways, no interior coating</td></tr>
+        <tr><th scope="row">Cap</th><td>Quarter-turn, insulated, silicone seal, spare seal in the box</td></tr>
+        <tr><th scope="row">Sizes</th><td>500 ml (310 g), 750 ml (380 g), 1 litre (450 g)</td></tr>
+        <tr><th scope="row">Mouth</th><td>54 mm, fits ice cubes and a bottle brush</td></tr>
+        <tr><th scope="row">Care</th><td>Hand wash the cap, body is dishwasher safe in this fiction</td></tr>
+        <tr><th scope="row">In the box</th><td>Bottle, cap, spare seal, paper sleeve, no plastic</td></tr>
+      </table>
+    </div>
+    <div>
+      <h2>Details, up close</h2>
+      <div class="accordion">
+        <div class="acc-item">
+          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-cap" data-view="cap">The cap <span class="plus" aria-hidden="true">+</span></button>
+          <div class="acc-panel" id="acc-cap" hidden>Opening this panel points the gallery at the cap. The seal sits in a groove, not glued, so you can pull it out, wash it, and push it back. A spare ships in the box because small rubber rings have a way of leaving.</div>
+        </div>
+        <div class="acc-item">
+          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-grip" data-view="grip">The grip ring <span class="plus" aria-hidden="true">+</span></button>
+          <div class="acc-panel" id="acc-grip" hidden>A raised ring at the balance point of the full bottle. Wet hands, sunscreen, gloves in winter. It is the detail reviewers mention most, which surprised even the fictional design team.</div>
+        </div>
+        <div class="acc-item">
+          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-base" data-view="base">The base ring <span class="plus" aria-hidden="true">+</span></button>
+          <div class="acc-panel" id="acc-base" hidden>Silicone, replaceable, and quiet on glass tables. It also means the steel never touches the bench, so the powder coat lasts and the bottle does not ring like a bell when you set it down.</div>
+        </div>
+        <div class="acc-item">
+          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-sizes">Choosing a size <span class="plus" aria-hidden="true">+</span></button>
+          <div class="acc-panel" id="acc-sizes" hidden>500 ml for bags and cup holders. 750 ml is the all-rounder and fits most bike cages. The litre covers a full shift on one fill, but check your cupboard shelf height first. One reviewer learned that the honest way.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="reviews" id="reviews" aria-label="Reviews">
+  <div class="wrap">
+    <h2>Reviews</h2>
+    <div class="review-head">
+      <div>
+        <div class="big-score" id="avg-score">4.1</div>
+        <div class="stars" id="avg-stars" aria-hidden="true">★★★★☆</div>
+        <p class="label" id="review-count" style="margin-top:8px">12 reviews</p>
+      </div>
+      <div id="dist" aria-label="Rating distribution"></div>
+    </div>
+
+    <form class="filters" id="review-filters" aria-label="Filter reviews">
+      <div class="field">
+        <label for="f-rating">Rating</label>
+        <select id="f-rating">
+          <option value="">All ratings</option>
+          <option value="5">5 stars</option>
+          <option value="4">4 stars</option>
+          <option value="3">3 stars</option>
+          <option value="2">2 stars</option>
+          <option value="1">1 star</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-sort">Sort by</label>
+        <select id="f-sort">
+          <option value="recent">Most recent</option>
+          <option value="helpful">Most helpful</option>
+          <option value="high">Highest rating</option>
+          <option value="low">Lowest rating</option>
+        </select>
+      </div>
+      <div class="field" style="flex:1;min-width:200px">
+        <label for="f-search">Search reviews</label>
+        <input id="f-search" type="search" placeholder="Try ice, cap, leak, cage">
+      </div>
+      <label class="check" for="f-verified"><input id="f-verified" type="checkbox"> Verified buyers only</label>
+      <button type="button" class="btn ghost" id="f-clear">Clear filters</button>
+    </form>
+    <p class="label" id="review-result-count" role="status">Showing 12 of 12 reviews</p>
+    <div class="review-list" id="review-list"></div>
+  </div>
+</section>
+
+<div class="marquee" aria-hidden="true"><span class="marquee-track">Cold 24 hours · Hot 12 hours · Quarter-turn cap · Five colourways · Three sizes · Cold 24 hours · Hot 12 hours · Quarter-turn cap · Five colourways · Three sizes ·&nbsp;</span></div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <span>Orra is a fictional brand in a design lab. No real orders, no real payment, reviews are invented.</span>
+    <span><a href="./cart.html">Cart</a> · <a href="./checkout.html">Checkout demo</a> · <a href="#product">Back to product</a></span>
+  </div>
+</footer>
+
+<div class="buybar" id="buybar" aria-label="Quick buy">
+  <div class="wrap">
+    <span class="bb-name">Orra Bottle One</span>
+    <span class="bb-meta" id="buybar-meta">Clay · 750 ml · $64.00</span>
+    <button type="button" class="btn primary-cta" id="buybar-add">Add to cart</button>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+  <div class="drawer-head">
+    <h2 id="drawer-title">Your cart</h2>
+    <button type="button" class="icon-btn" id="drawer-close" aria-label="Close cart">✕</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot" id="drawer-foot"></div>
+</aside>
+
+<dialog class="lightbox" id="lightbox" aria-label="Large product view">
+  <div class="lb-inner">
+    <button type="button" class="icon-btn lb-close" id="lb-close" aria-label="Close large view">✕</button>
+    <div class="lb-stage" id="lb-stage"></div>
+    <p style="margin-top:16px;color:var(--muted)">Orra Bottle One, drawn as SVG in the selected colourway and size. Press Escape to close.</p>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="./js/app.js"></script>
+</body>
+</html>
