@@ -1,0 +1,528 @@
+"use strict";
+/* Orra UI integration (Design Lab v2, polish builder).
+   Wires layout markup to the hard-stuff modules:
+   data -> state -> cart -> ring -> stage -> ui (this file).
+   Owns: dock rendering, colourway word, overlays (specs/contact sheet),
+   cart line + totals rendering (drawer, cart page, checkout summary),
+   promo forms, spare-seal offer, reviews filtering, checkout steps,
+   toast, chapter entrances. Numbers always come from Orra.cart/state. */
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var money = Orra.money;
+
+  /* preload colourway photos so stage crossfades never flash */
+  Object.keys(window.ORRA_ASSETS || {}).forEach(function (k) {
+    var i = new Image(); i.src = window.ORRA_ASSETS[k];
+  });
+
+  /* ---------------- toast ---------------- */
+  var toastTimer = 0;
+  function toast(msg) {
+    var el = $("#toast"); if (!el) return;
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 3200);
+  }
+
+  /* ---------------- variant -> dock / word / close ---------------- */
+  var lastWord = "";
+  function renderVariant() {
+    var v = Orra.state.get(), c = Orra.COLOURS[v.colour], s = Orra.SIZES[v.size];
+    document.body.setAttribute("data-colour", v.colour);
+    document.body.setAttribute("data-size", v.size);
+
+    var word = $("#colourway-word");
+    if (word && word.textContent !== c.name.toUpperCase()) {
+      word.textContent = c.name.toUpperCase();
+      if (!reduced.matches && lastWord) {
+        word.classList.remove("pop"); void word.offsetWidth; word.classList.add("pop");
+      }
+    }
+    lastWord = c.name;
+
+    var nameEl = $("#dock-colour-name"); if (nameEl) nameEl.textContent = c.name;
+    $$(".dock-colours .swatch").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.colour === v.colour));
+    });
+    $$(".dock-sizes .size-btn").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(b.dataset.size === v.size));
+      var out = Orra.stockOf(v.colour, b.dataset.size) === 0;
+      b.disabled = out;
+      b.title = out ? "Out of stock in " + c.name + " " + Orra.SIZES[b.dataset.size].label : "";
+    });
+    var st = Orra.state.stock();
+    var stockEl = $("#dock-stock");
+    if (stockEl) stockEl.textContent = st.level === "ok" ? "In stock" : st.text;
+    var priceEl = $("#dock-price"); if (priceEl) priceEl.textContent = money(s.price);
+    ["#dock-add", "#close-add"].forEach(function (sel) {
+      var btn = $(sel); if (!btn) return;
+      btn.disabled = st.n === 0;
+      btn.textContent = st.n === 0 ? "Out of stock"
+        : (sel === "#close-add" ? "Add Bottle One to cart" : "Add to cart");
+    });
+    var cv = $("#close-variant"), cp = $("#close-price"), ci = $("#close-img");
+    if (cv) cv.textContent = c.name + " · " + s.label;
+    if (cp) cp.textContent = money(s.price);
+    if (ci && Orra.imageFor(v.colour)) {
+      ci.src = Orra.imageFor(v.colour);
+      ci.alt = "Orra Bottle One in " + c.name;
+    }
+    $$(".sheet-cell").forEach(function (cell) {
+      cell.setAttribute("aria-pressed",
+        String(cell.dataset.colour === v.colour && cell.dataset.size === v.size));
+    });
+  }
+  document.addEventListener("orra:variant", renderVariant);
+  /* ring preview: word follows the front card while it is still moving */
+  document.addEventListener("orra:ring-front", function (e) {
+    var word = $("#colourway-word"), c = Orra.COLOURS[e.detail.colour];
+    if (word && c) word.textContent = c.name.toUpperCase();
+  });
+
+  $$(".dock-colours .swatch").forEach(function (b) {
+    b.addEventListener("click", function () {
+      /* never land on a dead combination: if this colour is out of stock
+         in the current size, move to the nearest size that exists */
+      var cur = Orra.state.get(), size = cur.size;
+      if (Orra.stockOf(b.dataset.colour, size) === 0) {
+        size = Orra.SIZE_ORDER.filter(function (s) {
+          return Orra.stockOf(b.dataset.colour, s) > 0;
+        }).sort(function (a, b2) {
+          return Math.abs(a - cur.size) - Math.abs(b2 - cur.size);
+        })[0] || size;
+      }
+      Orra.state.set({ colour: b.dataset.colour, size: size }, "dock");
+    });
+  });
+  $$(".dock-sizes .size-btn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      Orra.state.set({ size: b.dataset.size }, "dock");
+    });
+  });
+
+  /* ---------------- add to cart + fly ---------------- */
+  function addCurrent(fromBtn) {
+    var v = Orra.state.get();
+    var res = Orra.cart.add(v.colour, v.size, 1);
+    if (!res.ok) { toast(Orra.state.stock().text); return; }
+    if (res.capped) toast("That is all the stock there is — cart holds the lot.");
+    var cartBtn = $("#cart-open");
+    Orra.flyToCart(fromBtn, cartBtn, v.colour, v.size, function () {
+      Orra.drawer.open();
+    });
+  }
+  ["#dock-add", "#close-add"].forEach(function (sel) {
+    var btn = $(sel);
+    if (btn) btn.addEventListener("click", function () { addCurrent(btn); });
+  });
+
+  /* ---------------- overlays: specs + contact sheet ----------------
+     Native <dialog> gives trap/Escape; we add scroll lock, backdrop
+     click, and exact scroll + focus return to the opener. */
+  var overlayReturn = null;
+  function openOverlay(dlg, opener) {
+    if (!dlg || dlg.open) return;
+    overlayReturn = { el: opener || document.activeElement, y: window.scrollY };
+    document.documentElement.style.overflow = "hidden";
+    dlg.showModal();
+    var close = dlg.querySelector("[data-close-overlay]");
+    if (close) close.focus();
+  }
+  function closeOverlay(dlg) {
+    if (!dlg || !dlg.open) return;
+    dlg.close();
+  }
+  $$("dialog.overlay").forEach(function (dlg) {
+    dlg.addEventListener("close", function () {
+      document.documentElement.style.overflow = "";
+      if (overlayReturn) {
+        window.scrollTo(0, overlayReturn.y);
+        if (overlayReturn.el && overlayReturn.el.focus) overlayReturn.el.focus();
+        overlayReturn = null;
+      }
+    });
+    dlg.addEventListener("click", function (e) {
+      if (e.target === dlg) closeOverlay(dlg); /* backdrop */
+      if (e.target.closest && e.target.closest("[data-close-overlay]")) closeOverlay(dlg);
+    });
+  });
+  $$("[data-open-specs]").forEach(function (b) {
+    b.addEventListener("click", function () { openOverlay($("#specs-dialog"), b); });
+  });
+  $$("[data-open-sheet]").forEach(function (b) {
+    b.addEventListener("click", function () { openOverlay($("#sheet-dialog"), b); });
+  });
+  document.addEventListener("orra:ring-activate", function () {
+    openOverlay($("#sheet-dialog"), $("#ring-stage"));
+  });
+  $$(".sheet-cell").forEach(function (cell) {
+    cell.addEventListener("click", function () {
+      if (cell.disabled) return;
+      Orra.state.set({ colour: cell.dataset.colour, size: cell.dataset.size }, "sheet");
+      closeOverlay($("#sheet-dialog"));
+      toast(Orra.COLOURS[cell.dataset.colour].name + " " +
+        Orra.SIZES[cell.dataset.size].label + " set in the dock.");
+    });
+  });
+
+  /* drawer proof link: close first, then jump */
+  var drawerReviews = $("#drawer-reviews-link");
+  if (drawerReviews) drawerReviews.addEventListener("click", function (e) {
+    e.preventDefault();
+    Orra.drawer.close();
+    setTimeout(function () {
+      var r = $("#reviews");
+      if (r) r.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth" });
+    }, reduced.matches ? 0 : 120);
+  });
+
+  /* ---------------- cart rendering (drawer / cart page / checkout) ---------------- */
+  var shownTotal = 0, lastCount = -1;
+  function lineHTML(item, idx) {
+    var unit = Orra.priceOf(item);
+    var thumb, name, meta;
+    if (item.addon) {
+      thumb = '<span class="addon-thumb" aria-hidden="true">SEAL</span>';
+      name = Orra.ADDON.name; meta = "Fits every Bottle One cap";
+    } else {
+      var c = Orra.COLOURS[item.colour], s = Orra.SIZES[item.size];
+      thumb = '<img src="' + Orra.imageFor(item.colour) + '" alt="Bottle One in ' + c.name + '" width="800" height="1200">';
+      name = "Orra Bottle One"; meta = c.name + " · " + s.label + " · " + s.weight;
+    }
+    return '<div class="cart-line" data-line="' + idx + '">' + thumb +
+      '<div><p class="line-name">' + name + '</p><p class="line-meta">' + meta + '</p>' +
+      '<span class="qty"><button type="button" data-dec="' + idx + '" aria-label="One fewer">−</button>' +
+      '<b>' + item.qty + '</b>' +
+      '<button type="button" data-inc="' + idx + '" aria-label="One more">+</button></span> ' +
+      '<button type="button" class="text-btn line-remove" data-remove="' + idx + '">Remove</button></div>' +
+      '<b>' + money(unit * item.qty) + '</b></div>';
+  }
+  function summaryHTML(t, delivery) {
+    var rows = '<div><span>Subtotal</span><span>' + money(t.sub) + '</span></div>';
+    if (t.discount > 0) rows += '<div class="discount"><span>Promo ' + t.promo +
+      ' (−10%)</span><span>−' + money(t.discount) + '</span></div>';
+    rows += '<div><span>Delivery' + (delivery === "express" ? " (express)" : "") + '</span><span>' +
+      (t.ship === 0 ? "Free" : money(t.ship)) + '</span></div>';
+    rows += '<div class="total"><span>Total</span><span data-total>' + money(t.total) + '</span></div>';
+    return '<div class="summary-rows">' + rows + '</div>';
+  }
+  function renderCart(detail) {
+    var items = detail.items, t = detail.totals;
+
+    var countEl = $("#cart-count");
+    if (countEl) {
+      countEl.textContent = detail.count;
+      if (lastCount >= 0 && detail.count !== lastCount && !reduced.matches) {
+        countEl.classList.remove("roll"); void countEl.offsetWidth; countEl.classList.add("roll");
+      }
+    }
+    lastCount = detail.count;
+
+    /* free-delivery meters (drawer on index, summary on cart page) */
+    $$('[id="ship-remaining"]').forEach(function (el) {
+      el.textContent = t.freeShipAway > 0 ? money(t.freeShipAway).replace(/\.00$/, "") : "$0";
+    });
+    $$('[id="ship-remaining-label"]').forEach(function (el) {
+      el.textContent = !items.length ? "from free delivery"
+        : t.freeShipAway > 0 ? "from free delivery" : "— free delivery unlocked";
+    });
+    $$('[id="ship-bar"]').forEach(function (el) {
+      el.setAttribute("aria-valuenow", String(Math.round(t.freeShipProgress * 90)));
+    });
+    $$('[id="ship-bar-fill"]').forEach(function (el) {
+      el.style.width = (t.freeShipProgress * 100) + "%";
+    });
+
+    var linesHTML = items.length ? items.map(lineHTML).join("")
+      : '<p class="drawer-empty">Nothing in here yet. The ring up top is the fun part.</p>';
+    var hasSeal = items.some(function (i) { return i.addon; });
+    if (items.length && t.freeShipAway > 0 && !hasSeal && $("#drawer-body")) {
+      linesHTML += '<div class="addon-offer"><span class="addon-thumb" aria-hidden="true">SEAL</span>' +
+        '<p><b>Spare cap seal, $6.</b><br>One relevant extra, offered only while you are under free delivery.</p>' +
+        '<button type="button" class="add-btn" data-add-seal>Add seal</button></div>';
+    }
+    var drawerBody = $("#drawer-body"); if (drawerBody) drawerBody.innerHTML = linesHTML;
+    var cartLines = $("#cart-lines");
+    if (cartLines) cartLines.innerHTML = items.length ? items.map(lineHTML).join("")
+      : '<p>Nothing in here yet. <a href="./index.html#ring-act">Throw the ring</a> and pick a colour.</p>';
+
+    var drawerSummary = $("#drawer-summary");
+    if (drawerSummary) {
+      drawerSummary.innerHTML = items.length ? summaryHTML(t, "standard") : "";
+      var totalEl = drawerSummary.querySelector("[data-total]");
+      if (totalEl) { Orra.countUp(totalEl, shownTotal, t.total); }
+    }
+    shownTotal = t.total;
+    var cartSummary = $("#cart-summary");
+    if (cartSummary) cartSummary.innerHTML = items.length ? summaryHTML(t, "standard") : "";
+
+    var checkoutBtn = $("#drawer-checkout");
+    if (checkoutBtn) checkoutBtn.setAttribute("aria-disabled", String(!items.length));
+    var cartCheckoutBtn = $("#cart-checkout-btn");
+    if (cartCheckoutBtn) cartCheckoutBtn.setAttribute("aria-disabled", String(!items.length));
+
+    renderCheckoutSummary();
+  }
+  document.addEventListener("orra:cart", function (e) { renderCart(e.detail); });
+
+  /* qty / remove / seal, delegated (drawer + cart page share markup) */
+  document.addEventListener("click", function (e) {
+    var inc = e.target.closest && e.target.closest("[data-inc]");
+    var dec = e.target.closest && e.target.closest("[data-dec]");
+    var rem = e.target.closest && e.target.closest("[data-remove]");
+    var seal = e.target.closest && e.target.closest("[data-add-seal]");
+    if (seal) { Orra.cart.addAddon(1); toast("Spare seal added."); return; }
+    var btn = inc || dec || rem;
+    if (!btn) return;
+    var idx = +(inc ? inc.dataset.inc : dec ? dec.dataset.dec : rem.dataset.remove);
+    var items = Orra.cart.items();
+    if (!items[idx]) return;
+    var focusSel = inc ? '[data-inc="' + idx + '"]' : dec ? '[data-dec="' + idx + '"]' : null;
+    function apply() {
+      if (rem) Orra.cart.remove(idx);
+      else Orra.cart.setQty(idx, items[idx].qty + (inc ? 1 : -1));
+      if (focusSel) {
+        var again = document.querySelector(
+          (Orra.drawer.isOpen() ? "#drawer-body " : "") + focusSel) ||
+          document.querySelector(focusSel);
+        if (again) again.focus();
+      }
+    }
+    if (rem && !reduced.matches) {
+      var row = btn.closest(".cart-line");
+      if (row) { row.classList.add("leaving"); setTimeout(apply, 240); return; }
+    }
+    apply();
+  });
+
+  /* promo forms (drawer + cart page) */
+  $$("#promo-form").forEach(function (form) {
+    var input = form.querySelector("#promo-input");
+    if (input && Orra.cart.promo()) input.value = Orra.cart.promo();
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var res = Orra.cart.applyPromo(input ? input.value : "");
+      $$("#promo-msg").forEach(function (m) { m.textContent = res.message; });
+      if (res.ok) toast(res.message);
+    });
+  });
+
+  /* ---------------- checkout ---------------- */
+  var deliveryChoice = "standard";
+  function renderCheckoutSummary() {
+    var linesEl = $("#checkout-lines"); if (!linesEl) return;
+    var s = Orra.cart.summary(deliveryChoice);
+    if (!s.lines.length) {
+      linesEl.innerHTML = '<p>Your cart is empty. <a href="./index.html#ring-act">Pick a colour first.</a></p>';
+      var cs0 = $("#checkout-summary"); if (cs0) cs0.innerHTML = "";
+      return;
+    }
+    linesEl.innerHTML = '<div class="checkout-lines">' + s.lines.map(function (l) {
+      return '<p><span>' + l.qty + " × " + l.name + " — " + l.meta + '</span><b>' +
+        money(l.lineTotal) + '</b></p>';
+    }).join("") + '</div>';
+    var cs = $("#checkout-summary");
+    if (cs) cs.innerHTML = summaryHTML(s.totals, deliveryChoice);
+    var first = s.lines.filter(function (l) { return !l.addon; })[0];
+    var img = $("#summary-img"), title = $("#summary-title");
+    if (first && img) {
+      img.src = Orra.imageFor(first.colour);
+      img.alt = "Orra Bottle One in " + Orra.COLOURS[first.colour].name;
+      if (title) title.textContent = "Bottle One, " + Orra.COLOURS[first.colour].name;
+    }
+  }
+  $$('input[name="delivery"]').forEach(function (r) {
+    r.addEventListener("change", function () {
+      deliveryChoice = r.value === "express" ? "express" : "standard";
+      renderCheckoutSummary();
+    });
+  });
+
+  var form = $("#checkout-form");
+  if (form) {
+    var steps = [$("#step-1"), $("#step-2"), $("#step-3")];
+    var progress = $("#progress-fill");
+    function showStep(n) {
+      steps.forEach(function (s, i) { if (s) s.hidden = i !== n - 1; });
+      if (progress) progress.style.width = (n / 3 * 100) + "%";
+      var sec = steps[n - 1];
+      if (sec) sec.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
+    }
+    function fieldVal(id) { var el = $(id); return el ? el.value : ""; }
+    function markErrors(errors) {
+      var firstBad = null;
+      Object.keys(errors).forEach(function (k) {
+        var input = $("#co-" + k); if (!input) return;
+        var wrap = input.closest(".field");
+        if (wrap) {
+          wrap.classList.add("invalid");
+          var err = wrap.querySelector(".error");
+          if (err) err.textContent = errors[k];
+        }
+        input.setAttribute("aria-invalid", "true");
+        if (!firstBad) firstBad = input;
+      });
+      if (firstBad) firstBad.focus();
+      return !firstBad;
+    }
+    function clearErrors(ids) {
+      ids.forEach(function (k) {
+        var input = $("#co-" + k); if (!input) return;
+        var wrap = input.closest(".field");
+        if (wrap) wrap.classList.remove("invalid");
+        input.removeAttribute("aria-invalid");
+      });
+    }
+    ["email", "name", "address", "city", "postcode", "cardname", "card", "expiry", "cvc"]
+      .forEach(function (k) {
+        var input = $("#co-" + k);
+        if (input) input.addEventListener("input", function () { clearErrors([k]); });
+      });
+    var card = $("#co-card"), expiry = $("#co-expiry");
+    if (card) card.addEventListener("input", function () {
+      card.value = Orra.validate.formatCard(card.value);
+    });
+    if (expiry) expiry.addEventListener("input", function () {
+      expiry.value = Orra.validate.formatExpiry(expiry.value);
+    });
+
+    var to2 = $("#to-step-2"), to3 = $("#to-step-3");
+    if (to2) to2.addEventListener("click", function () {
+      var fields = { email: fieldVal("#co-email"), name: fieldVal("#co-name"),
+        address: fieldVal("#co-address"), city: fieldVal("#co-city"),
+        postcode: fieldVal("#co-postcode") };
+      clearErrors(Object.keys(fields));
+      var res = Orra.validate.step(fields);
+      if (res.ok) showStep(2); else markErrors(res.errors);
+    });
+    if (to3) to3.addEventListener("click", function () { showStep(3); });
+    var back1 = $("#back-step-1"), back2 = $("#back-step-2");
+    if (back1) back1.addEventListener("click", function () { showStep(1); });
+    if (back2) back2.addEventListener("click", function () { showStep(2); });
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!Orra.cart.count()) { toast("Your cart is empty — pick a colour first."); return; }
+      var fields = { cardname: fieldVal("#co-cardname"), card: fieldVal("#co-card"),
+        expiry: fieldVal("#co-expiry"), cvc: fieldVal("#co-cvc") };
+      clearErrors(Object.keys(fields));
+      var res = Orra.validate.step(fields);
+      if (!res.ok) { markErrors(res.errors); return; }
+      var s = Orra.cart.summary(deliveryChoice);
+      var orderNo = "ORRA-" + String(Math.floor(100000 + Math.random() * 900000));
+      $("#confirm-order").textContent = orderNo;
+      $("#confirm-email").textContent = fieldVal("#co-email");
+      $("#confirm-total").textContent = money(s.totals.total);
+      $("#confirm-delivery").textContent = s.deliveryLabel;
+      form.hidden = true;
+      var confirm = $("#confirmation");
+      confirm.hidden = false;
+      Orra.cart.clear();
+      confirm.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
+      toast("Demo order " + orderNo + " placed. No real charge.");
+    });
+  }
+
+  /* ---------------- reviews ---------------- */
+  var reviewList = $("#review-list");
+  if (reviewList) {
+    var reviews = $$(".review", reviewList);
+    var starFilter = 0;
+    var votes = {};
+    try { votes = JSON.parse(localStorage.getItem("orra-helpful") || "{}"); } catch (e) {}
+    reviews.forEach(function (r, i) {
+      r.dataset.order = i;
+      var btn = r.querySelector(".helpful-btn");
+      if (btn && votes[r.id]) {
+        btn.setAttribute("aria-pressed", "true");
+        var n = btn.querySelector("span");
+        if (n) n.textContent = +r.dataset.helpful + 1;
+      }
+    });
+    function applyReviews() {
+      var sort = $("#f-sort").value;
+      var q = $("#f-search").value.trim().toLowerCase();
+      var verifiedOnly = $("#f-verified").checked;
+      var visible = reviews.filter(function (r) {
+        if (starFilter && +r.dataset.stars !== starFilter) return false;
+        if (verifiedOnly && r.dataset.verified !== "1") return false;
+        if (q && r.textContent.toLowerCase().indexOf(q) < 0) return false;
+        return true;
+      });
+      var sorted = visible.slice();
+      if (sort === "helpful") sorted.sort(function (a, b) { return b.dataset.helpful - a.dataset.helpful; });
+      if (sort === "high") sorted.sort(function (a, b) { return b.dataset.stars - a.dataset.stars; });
+      if (sort === "low") sorted.sort(function (a, b) { return a.dataset.stars - b.dataset.stars; });
+      if (sort === "recent") sorted.sort(function (a, b) { return a.dataset.order - b.dataset.order; });
+      reviews.forEach(function (r) { r.hidden = visible.indexOf(r) < 0; });
+      sorted.forEach(function (r) { reviewList.appendChild(r); });
+      $("#review-result-count").textContent =
+        "Showing " + visible.length + " of 12 reviews" +
+        (starFilter ? ", " + starFilter + " star only" : "") +
+        (visible.length === 0 ? " — no reviews match. The negatives are still here under Show all." : "");
+    }
+    $$(".hist-row").forEach(function (row) {
+      row.addEventListener("click", function () {
+        var stars = +row.dataset.stars;
+        starFilter = starFilter === stars ? 0 : stars;
+        $$(".hist-row").forEach(function (r2) {
+          r2.setAttribute("aria-pressed", String(+r2.dataset.stars === starFilter));
+        });
+        applyReviews();
+      });
+    });
+    ["#f-sort", "#f-search", "#f-verified"].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.addEventListener("input", applyReviews);
+    });
+    var clear = $("#f-clear");
+    if (clear) clear.addEventListener("click", function () {
+      starFilter = 0;
+      $$(".hist-row").forEach(function (r2) { r2.setAttribute("aria-pressed", "false"); });
+      $("#f-sort").value = "recent"; $("#f-search").value = ""; $("#f-verified").checked = false;
+      applyReviews();
+    });
+    reviewList.addEventListener("click", function (e) {
+      var btn = e.target.closest && e.target.closest(".helpful-btn");
+      if (!btn) return;
+      var id = btn.dataset.review, review = document.getElementById(id);
+      var n = btn.querySelector("span");
+      if (votes[id]) {
+        delete votes[id];
+        btn.setAttribute("aria-pressed", "false");
+        if (n && review) n.textContent = review.dataset.helpful;
+      } else {
+        votes[id] = 1;
+        btn.setAttribute("aria-pressed", "true");
+        if (n && review) n.textContent = +review.dataset.helpful + 1;
+      }
+      try { localStorage.setItem("orra-helpful", JSON.stringify(votes)); } catch (err) {}
+    });
+    /* chapter proof quotes: make sure the target review is visible */
+    $$('.chapter-copy cite a[href^="#r"]').forEach(function (a) {
+      a.addEventListener("click", function () {
+        var target = document.getElementById(a.getAttribute("href").slice(1));
+        if (target && target.hidden && clear) clear.click();
+      });
+    });
+  }
+
+  /* ---------------- chapter entrances ---------------- */
+  if (!reduced.matches && "IntersectionObserver" in window) {
+    document.documentElement.classList.add("js-anim");
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+      });
+    }, { threshold: 0.32 });
+    $$(".chapter").forEach(function (ch) { io.observe(ch); });
+  } else {
+    $$(".chapter").forEach(function (ch) { ch.classList.add("in"); });
+  }
+
+  /* initial paint (init events also fire on DOMContentLoaded) */
+  renderVariant();
+  renderCart({ items: Orra.cart.items(), count: Orra.cart.count(), totals: Orra.cart.totals("standard") });
+})();

@@ -1,278 +1,450 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="luxury">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orra Bottle One, one bottle five storefronts</title>
-<meta name="description" content="Fictional demo store for the Orra Bottle One. Same product and cart, five storefront skins: luxury, streetwear, infomercial, techy dark, editorial.">
+<title>Orra Bottle One — powder-coat colour lab</title>
+<meta name="description" content="Orra Bottle One: double-wall vacuum steel, five powder-coat colourways, three sizes. Fictional demo store; no real orders.">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700&family=Cormorant+Garamond:wght@300;500&family=IBM+Plex+Mono:wght@400;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Bebas+Neue&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./css/style.css">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem("orra-theme")||"luxury"}catch(e){}</script>
 </head>
-<body>
-<a class="skip" href="#product">Skip to product</a>
-<div class="promo-strip" aria-hidden="true">But wait, there is more. Free standard delivery over $90, demo store, no real orders</div>
-<header class="site">
-  <div class="wrap bar">
-    <a class="brand" href="./index.html">Orra<small>Bottle One, demo store</small></a>
-    <nav class="main" aria-label="Main">
-      <a href="./index.html#product">Product</a>
-      <a href="./index.html#story">Story</a>
-      <a href="./index.html#reviews">Reviews</a>
-      <a href="./cart.html">Cart page</a>
-    </nav>
-    <button type="button" class="cart-btn open-cart" aria-haspopup="dialog">Cart<span class="cart-count" aria-label="items in cart">0</span></button>
-  </div>
-  <div class="theme-row">
-    <div class="wrap" role="group" aria-label="Storefront skin">
-      <span class="label">Storefront skin</span>
-      <button type="button" class="theme-btn" data-set-theme="luxury" aria-pressed="true">Luxury minimal</button>
-      <button type="button" class="theme-btn" data-set-theme="streetwear" aria-pressed="false">Streetwear brutalist</button>
-      <button type="button" class="theme-btn" data-set-theme="infomercial" aria-pressed="false">Tacky infomercial</button>
-      <button type="button" class="theme-btn" data-set-theme="techy" aria-pressed="false">Techy dark</button>
-      <button type="button" class="theme-btn" data-set-theme="editorial" aria-pressed="false">Editorial</button>
-    </div>
-  </div>
+<body data-chapter="ring" data-colour="clay" data-size="750">
+<a class="skip" href="#dock">Skip to buy dock</a>
+
+<header class="topbar">
+  <a class="wordmark" href="./index.html" aria-label="Orra home">ORRA</a>
+  <nav aria-label="Main">
+    <button type="button" class="top-link" data-open-sheet>Colours</button>
+    <button type="button" class="top-link" data-open-specs>Specs</button>
+    <a class="top-link" href="#reviews">Reviews</a>
+    <button type="button" class="top-link cart-btn" id="cart-open" data-open-cart aria-haspopup="dialog">Cart <span class="cart-count" id="cart-count" aria-label="items in cart">0</span></button>
+  </nav>
 </header>
 
 <main>
-<section class="hero" aria-label="Introduction">
-  <div class="hero-word" aria-hidden="true">ORRA</div>
-  <div class="wrap hero-grid">
-    <div class="hero-copy">
-      <h1>Cold at knock-off. Hot at the summit.</h1>
-      <p class="lede">One steel bottle, drawn live in five colourways, sold through five storefronts. Switch the skin above. The product, the price and your cart stay exactly the same.</p>
-      <div class="row">
-        <a class="btn primary-cta" href="#product">Shop the Bottle One</a>
-        <a class="btn ghost" href="#reviews">Read reviews</a>
-      </div>
-      <p class="note">Fictional demo store. Prices in AUD, no real orders, checkout takes no payment.</p>
+<div data-stage-fields aria-hidden="true"></div>
+<div data-acts>
+<!-- ACT 1 · THE RING -->
+<section class="act-ring" id="ring-act" data-act1 data-chapter="ring" aria-label="Choose a colourway">
+  <div class="colourway-word" id="colourway-word" aria-hidden="true">CLAY</div>
+  <div class="ring-wrap" data-ring-wrap>
+  <div class="ring-stage" id="ring-stage" data-ring tabindex="0" role="group"
+       aria-label="Ring of Bottle One colourways. Drag to throw it, or use left and right arrow keys. The front card is the selected colour.">
+    <div class="ring" id="ring" data-ring-track>
+      <!-- 10 cards: 5 colourways × 2 sizes. JS (ring module) owns transforms after load;
+           nth-child transforms in CSS are the no-JS resting state. data-index 0 = front. -->
+      <button type="button" class="ring-card" data-ring-card data-index="0" data-colour="clay" data-size="750" aria-label="Clay, 750 ml, $64">
+        <img src="./assets/bottle-clay.webp" alt="Orra Bottle One in Clay" width="800" height="1200">
+        <span class="card-meta"><b>Clay</b><span>750 ml · $64</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="1" data-colour="cobalt" data-size="500" aria-label="Cobalt, 500 ml, $54">
+        <img src="./assets/bottle-cold.webp" alt="Orra Bottle One in Cobalt, condensation on the body" width="800" height="1200">
+        <span class="card-meta"><b>Cobalt</b><span>500 ml · $54</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="2" data-colour="sage" data-size="1000" aria-label="Sage, 1 litre, $74">
+        <img src="./assets/bottle-held.webp" alt="Orra Bottle One in Sage, held by the grip ring" width="800" height="1200">
+        <span class="card-meta"><b>Sage</b><span>1 litre · $74</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="3" data-colour="bone" data-size="750" aria-label="Bone, 750 ml, $64">
+        <img src="./assets/bottle-bone.webp" alt="Orra Bottle One in Bone" width="800" height="1200">
+        <span class="card-meta"><b>Bone</b><span>750 ml · $64</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="4" data-colour="ink" data-size="500" aria-label="Ink, 500 ml, $54">
+        <img src="./assets/bottle-ink.webp" alt="Orra Bottle One in Ink" width="800" height="1200">
+        <span class="card-meta"><b>Ink</b><span>500 ml · $54</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="5" data-colour="clay" data-size="1000" aria-label="Clay, 1 litre, $74">
+        <img src="./assets/bottle-clay.webp" alt="" width="800" height="1200">
+        <span class="card-meta"><b>Clay</b><span>1 litre · $74</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="6" data-colour="cobalt" data-size="750" aria-label="Cobalt, 750 ml, $64">
+        <img src="./assets/bottle-cold.webp" alt="" width="800" height="1200">
+        <span class="card-meta"><b>Cobalt</b><span>750 ml · $64</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="7" data-colour="sage" data-size="500" aria-label="Sage, 500 ml, $54">
+        <img src="./assets/bottle-held.webp" alt="" width="800" height="1200">
+        <span class="card-meta"><b>Sage</b><span>500 ml · $54</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="8" data-colour="bone" data-size="1000" aria-label="Bone, 1 litre, $74">
+        <img src="./assets/bottle-bone.webp" alt="" width="800" height="1200">
+        <span class="card-meta"><b>Bone</b><span>1 litre · $74</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
+      <button type="button" class="ring-card" data-ring-card data-index="9" data-colour="ink" data-size="750" aria-label="Ink, 750 ml, $64">
+        <img src="./assets/bottle-ink.webp" alt="" width="800" height="1200">
+        <span class="card-meta"><b>Ink</b><span>750 ml · $64</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
+      </button>
     </div>
-    <div>
-      <div class="ring-stage" id="ring-stage" tabindex="0" role="group" aria-label="Rotating ring of Bottle One colourways. Drag, or use left and right arrow keys.">
-        <div class="ring" id="ring"></div>
-      </div>
-      <p class="ring-hint">Drag the ring, or focus it and use arrow keys. It pauses on hover.</p>
-    </div>
+    <div class="ring-shadow" id="ring-shadow" data-ring-shadow aria-hidden="true"></div>
   </div>
+  </div>
+  <p class="ring-hint">Drag to change colour.</p>
+  <p class="sr-only" role="status" id="ring-live" data-ring-live>Clay, 750 ml selected.</p>
 </section>
 
-<section class="product" id="product" aria-label="Product">
-  <div class="wrap product-grid">
-    <div>
-      <div class="gallery-stage" id="gallery-stage" tabindex="0" role="button" aria-label="Product image. Hover to magnify, press Enter to open the large view.">
-        <span class="stage-tag" id="stage-tag">Clay · 750 ml</span>
-        <span class="starburst" aria-hidden="true">Half price-ish!</span>
-        <div class="zoom-inner" id="stage-inner"></div>
-      </div>
-      <div class="thumbs" role="group" aria-label="Gallery view">
-        <button type="button" class="thumb" data-view="front" aria-pressed="true">Front</button>
-        <button type="button" class="thumb" data-view="cap" aria-pressed="false">Cap detail</button>
-        <button type="button" class="thumb" data-view="grip" aria-pressed="false">Grip ring</button>
-        <button type="button" class="thumb" data-view="base" aria-pressed="false">Base ring</button>
-      </div>
-      <p class="note" style="color:var(--muted);font-size:14px;margin-top:12px">Imagery is layered SVG drawn per colourway and size, so what you see is the combination you are buying.</p>
-    </div>
-
-    <div class="buy">
-      <h2>Orra Bottle One</h2>
-      <p class="sub">Double-wall vacuum steel, a quarter-turn cap that seals sideways in a bag, and a grip ring that works with wet hands. Three sizes, five colours, no coating inside to flake.</p>
-      <div class="rating-line"><span class="stars" aria-hidden="true">★★★★☆</span><span>4.1 average from 12 fictional reviews</span><a href="#reviews">Read them</a></div>
-      <div class="price-row">
-        <span class="price money" id="price">$64.00</span>
-        <span class="was money" id="was-price">$127.00</span>
-        <span class="stock ok" id="stock" role="status">In stock</span>
-      </div>
-
-      <fieldset>
-        <legend>Colour: <span class="sel" id="sel-colour-name">Clay</span></legend>
-        <div class="swatches" id="swatches"></div>
-      </fieldset>
-      <fieldset>
-        <legend>Size: <span class="sel" id="sel-size-name">750 ml</span></legend>
-        <div class="sizes">
-          <button type="button" class="size-btn" data-size="500" aria-pressed="false"><b>500 ml</b><span>$54.00</span></button>
-          <button type="button" class="size-btn" data-size="750" aria-pressed="true"><b>750 ml</b><span>$64.00</span></button>
-          <button type="button" class="size-btn" data-size="1000" aria-pressed="false"><b>1 litre</b><span>$74.00</span></button>
-        </div>
-      </fieldset>
-
-      <div class="qty-row">
-        <span class="qty" aria-label="Quantity">
-          <button type="button" id="qty-dec" aria-label="Decrease quantity">−</button>
-          <output id="qty-out" aria-label="Selected quantity">1</output>
-          <button type="button" id="qty-inc" aria-label="Increase quantity">+</button>
-        </span>
-        <button type="button" class="btn primary-cta" id="add-btn">Add to cart</button>
-      </div>
-      <div class="qty-row">
-        <button type="button" class="btn ghost" id="buy-now-btn" style="flex:1">Buy now, demo checkout</button>
-      </div>
-
-      <ul class="buy-points">
-        <li><span>Delivery</span><b>Free standard over $90, otherwise $9</b></li>
-        <li><span>Promo</span><b>ORRA10 for 10% off, try it in the cart</b></li>
-        <li><span>Returns</span><b>60 days, fictional but generous</b></li>
-        <li><span>Warranty</span><b>5 years on the seal and vacuum</b></li>
-      </ul>
-    </div>
+<!-- ACTS 2-5 · CHAPTERS. Fixed pigment fields crossfade behind; the sticky
+     stage bottle (selected colourway, two crossfading photos) never leaves. -->
+<div data-stage aria-hidden="true">
+  <div class="stage-bottle" data-stage-bottle>
+    <img class="stage-img" data-stage-img-a src="./assets/bottle-clay.webp" alt="" width="800" height="1200" style="opacity:1">
+    <img class="stage-img" data-stage-img-b src="./assets/bottle-cold.webp" alt="" width="800" height="1200" style="opacity:0">
+    <span class="steam" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="grip-note" aria-hidden="true">grip ring, at the balance point</span>
   </div>
-</section>
+</div>
+<div class="chapters" id="chapters">
 
-<div class="stack" id="story">
-  <section class="field-section f-orange">
-    <div class="wrap cols">
-      <div><div class="giant">Cold</div>
-      <p class="body">Ice water filled at 7am still rattles at 4pm. The vacuum gap is 4mm of nothing, which turns out to be an excellent insulator.</p></div>
-      <div class="fact"><b>24 hrs</b>cold retention in the fictional lab test at 32 degrees ambient.</div>
+  <section class="chapter ch-cold" id="cold" data-chapter="cold" aria-labelledby="cold-word">
+    <h2 class="chapter-word" id="cold-word">Cold</h2>
+    <div class="chapter-copy">
+      <p class="chapter-fact"><span class="fact-num">24 hrs</span> Ice in at 7am, still rattling at 4pm. A 4&nbsp;mm vacuum gap of nothing does the work.</p>
+      <blockquote><p>“At knock-off there was still a rattle of ice in it.”</p>
+      <cite><a href="#r1">Maren T., Fremantle — Clay 750 ml</a></cite></blockquote>
     </div>
   </section>
-  <section class="field-section f-sage">
-    <div class="wrap cols">
-      <div><div class="giant">Hot</div>
-      <p class="body">Tea poured at the trailhead is still too hot at the first lookout. The cap is insulated too, because most heat leaves through the lid.</p></div>
-      <div class="fact"><b>12 hrs</b>above 60 degrees, starting from a 95 degree fill.</div>
+
+  <section class="chapter ch-hot" id="hot" data-chapter="hot" aria-labelledby="hot-word">
+    <h2 class="chapter-word" id="hot-word">Hot</h2>
+    <div class="chapter-copy">
+      <p class="chapter-fact"><span class="fact-num">12 hrs</span> Tea poured at the trailhead is still too hot at the first lookout. The cap is insulated too; most heat leaves through the lid.</p>
+      <blockquote><p>“Keeps tea hot through a two hour ride.”</p>
+      <cite><a href="#r2">Jonah P., Ballarat — Ink 1 litre</a></cite></blockquote>
     </div>
   </section>
-  <section class="field-section f-pink">
-    <div class="wrap cols">
-      <div><div class="giant">Sealed</div>
-      <p class="body">Quarter turn, silicone seal, sideways in a tote next to a laptop. The cap clicks once when it is properly closed, so you can check by feel.</p></div>
-      <div class="fact"><b>0 leaks</b>in 500 tumble cycles in the demo test rig.</div>
+
+  <section class="chapter ch-sealed" id="sealed" data-chapter="sealed" aria-labelledby="sealed-word">
+    <h2 class="chapter-word" id="sealed-word">Sealed</h2>
+    <div class="chapter-copy">
+      <p class="chapter-fact"><span class="fact-num">0 leaks</span> Quarter turn, one click, sideways in a tote next to a laptop. One reviewer’s cap squeaks on that last turn. It still seals.</p>
+      <blockquote><p>“Rides sideways in my tote next to a laptop, which is a trust exercise. Six weeks, no leaks.”</p>
+      <cite><a href="#r9">Grace L., Wollongong — Clay 500 ml</a></cite></blockquote>
     </div>
   </section>
-  <section class="field-section f-slate">
-    <div class="wrap cols">
-      <div><div class="giant">Held</div>
-      <p class="body">A grip ring at the balance point, a base ring that stops the slide on train tray tables, and a mouth wide enough for fridge ice and a brush.</p></div>
-      <div class="fact"><b>54 mm</b>mouth diameter, fits standard ice cubes.</div>
+
+  <section class="chapter ch-held" id="held" data-chapter="held" aria-labelledby="held-word">
+    <h2 class="chapter-word" id="held-word">Held</h2>
+    <div class="chapter-copy">
+      <p class="chapter-fact"><span class="fact-num">54 mm</span> A grip ring at the balance point of a full bottle, and a mouth wide enough for fridge ice and a brush.</p>
+      <blockquote><p>“Wet hands, sunscreen, still secure.”</p>
+      <cite><a href="#r5">Aiko S., Adelaide — Cobalt 750 ml</a></cite></blockquote>
     </div>
   </section>
 </div>
+</div><!-- /data-acts -->
 
-<section class="specs" aria-label="Specifications and details">
-  <div class="wrap specs-grid">
-    <div>
-      <h2>Specifications</h2>
-      <table class="spec-table">
-        <tr><th scope="row">Body</th><td>18/8 stainless steel, double wall, vacuum insulated</td></tr>
-        <tr><th scope="row">Finish</th><td>Powder coat, five colourways, no interior coating</td></tr>
-        <tr><th scope="row">Cap</th><td>Quarter-turn, insulated, silicone seal, spare seal in the box</td></tr>
-        <tr><th scope="row">Sizes</th><td>500 ml (310 g), 750 ml (380 g), 1 litre (450 g)</td></tr>
-        <tr><th scope="row">Mouth</th><td>54 mm, fits ice cubes and a bottle brush</td></tr>
-        <tr><th scope="row">Care</th><td>Hand wash the cap, body is dishwasher safe in this fiction</td></tr>
-        <tr><th scope="row">In the box</th><td>Bottle, cap, spare seal, paper sleeve, no plastic</td></tr>
-      </table>
+<!-- ACT 6 · REVIEWS -->
+<section class="reviews" id="reviews" aria-labelledby="reviews-word">
+  <div class="reviews-head">
+    <h2 class="reviews-word" id="reviews-word">Reviews</h2>
+    <p class="score"><span class="score-num" id="avg-score">4.1</span> from <span id="review-count">12</span> reviews, negatives included. Tap a bar to filter.</p>
+    <div class="histogram" id="histogram" role="group" aria-label="Filter reviews by star rating">
+      <button type="button" class="hist-row" data-stars="5" aria-pressed="false"><span class="hist-label">5 star</span><span class="hist-bar"><i style="--w:100%"></i></span><span class="hist-count">5</span></button>
+      <button type="button" class="hist-row" data-stars="4" aria-pressed="false"><span class="hist-label">4 star</span><span class="hist-bar"><i style="--w:80%"></i></span><span class="hist-count">4</span></button>
+      <button type="button" class="hist-row" data-stars="3" aria-pressed="false"><span class="hist-label">3 star</span><span class="hist-bar"><i style="--w:40%"></i></span><span class="hist-count">2</span></button>
+      <button type="button" class="hist-row" data-stars="2" aria-pressed="false"><span class="hist-label">2 star</span><span class="hist-bar"><i style="--w:20%"></i></span><span class="hist-count">1</span></button>
+      <button type="button" class="hist-row" data-stars="1" aria-pressed="false"><span class="hist-label">1 star</span><span class="hist-bar"><i style="--w:0%"></i></span><span class="hist-count">0</span></button>
     </div>
-    <div>
-      <h2>Details, up close</h2>
-      <div class="accordion">
-        <div class="acc-item">
-          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-cap" data-view="cap">The cap <span class="plus" aria-hidden="true">+</span></button>
-          <div class="acc-panel" id="acc-cap" hidden>Opening this panel points the gallery at the cap. The seal sits in a groove, not glued, so you can pull it out, wash it, and push it back. A spare ships in the box because small rubber rings have a way of leaving.</div>
-        </div>
-        <div class="acc-item">
-          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-grip" data-view="grip">The grip ring <span class="plus" aria-hidden="true">+</span></button>
-          <div class="acc-panel" id="acc-grip" hidden>A raised ring at the balance point of the full bottle. Wet hands, sunscreen, gloves in winter. It is the detail reviewers mention most, which surprised even the fictional design team.</div>
-        </div>
-        <div class="acc-item">
-          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-base" data-view="base">The base ring <span class="plus" aria-hidden="true">+</span></button>
-          <div class="acc-panel" id="acc-base" hidden>Silicone, replaceable, and quiet on glass tables. It also means the steel never touches the bench, so the powder coat lasts and the bottle does not ring like a bell when you set it down.</div>
-        </div>
-        <div class="acc-item">
-          <button type="button" class="acc-btn" aria-expanded="false" aria-controls="acc-sizes">Choosing a size <span class="plus" aria-hidden="true">+</span></button>
-          <div class="acc-panel" id="acc-sizes" hidden>500 ml for bags and cup holders. 750 ml is the all-rounder and fits most bike cages. The litre covers a full shift on one fill, but check your cupboard shelf height first. One reviewer learned that the honest way.</div>
-        </div>
-      </div>
+    <div class="review-controls">
+      <label>Sort <select id="f-sort"><option value="recent">Most recent</option><option value="helpful">Most helpful</option><option value="high">Highest first</option><option value="low">Lowest first</option></select></label>
+      <label>Search <input id="f-search" type="search" placeholder="ice, cap, leak, cage"></label>
+      <label class="check"><input id="f-verified" type="checkbox"> Verified buyers only</label>
+      <button type="button" class="text-btn" id="f-clear">Show all 12</button>
     </div>
+    <p class="review-status" id="review-result-count" role="status">Showing 12 of 12 reviews</p>
   </div>
+  <div class="review-list" id="review-list"><article class="review" id="r1" data-stars="5" data-verified="1" data-helpful="41">
+      <img class="review-thumb" src="./assets/bottle-clay.webp" alt="Bottle One in Clay" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Maren T.</b>, Fremantle · 12 Nov 2026 · Clay 750 ml · Verified buyer</p>
+        <h3>Ice at 4pm, filled at 7am <span class="review-stars">5 of 5</span></h3>
+        <p>Filled it with ice and water before a site shift. At knock-off there was still a rattle of ice in it. The cap seal is the first one I trust sideways in a tool bag.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r1">Helpful (<span>41</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r2" data-stars="4" data-verified="1" data-helpful="27">
+      <img class="review-thumb" src="./assets/bottle-ink.webp" alt="Bottle One in Ink" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Jonah P.</b>, Ballarat · 28 Oct 2026 · Ink 1 litre · Verified buyer</p>
+        <h3>Great bottle, snug in my cage <span class="review-stars">4 of 5</span></h3>
+        <p>Keeps tea hot through a two hour ride. The litre size only just fits my bike cage, so measure yours first. Finish has not marked after a month of gravel.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r2">Helpful (<span>27</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r3" data-stars="5" data-verified="1" data-helpful="33">
+      <img class="review-thumb" src="./assets/bottle-bone.webp" alt="Bottle One in Bone" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Wren A.</b>, Parramatta · 19 Oct 2026 · Bone 500 ml · Verified buyer</p>
+        <h3>The mouth fits ice cubes properly <span class="review-stars">5 of 5</span></h3>
+        <p>Wide enough for fridge ice cubes and a bottle brush, narrow enough to drink from on a train without wearing it. Bone colour shows coffee splashes, wipe them early.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r3">Helpful (<span>33</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r4" data-stars="3" data-verified="0" data-helpful="12">
+      <img class="review-thumb" src="./assets/bottle-held.webp" alt="Bottle One in Sage" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Callum R.</b>, Hobart · 2 Oct 2026 · Sage 500 ml</p>
+        <h3>Good, but the cap squeaks <span class="review-stars">3 of 5</span></h3>
+        <p>Temperature performance is fine and it feels solid. My cap squeaks for the last quarter turn, which is oddly loud in a quiet office. Support offered a replacement cap.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r4">Helpful (<span>12</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r5" data-stars="5" data-verified="1" data-helpful="38">
+      <img class="review-thumb" src="./assets/bottle-cold.webp" alt="Bottle One in Cobalt" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Aiko S.</b>, Adelaide · 21 Sep 2026 · Cobalt 750 ml · Verified buyer</p>
+        <h3>Bought a second for my partner <span class="review-stars">5 of 5</span></h3>
+        <p>The grip ring is the detail I did not know I wanted. Wet hands, sunscreen, still secure. Cobalt has not faded in the car window all spring.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r5">Helpful (<span>38</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r6" data-stars="2" data-verified="1" data-helpful="19">
+      <img class="review-thumb" src="./assets/bottle-ink.webp" alt="Bottle One in Ink" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Doug W.</b>, Toowoomba · 9 Sep 2026 · Ink 500 ml · Verified buyer</p>
+        <h3>Dented on first drop <span class="review-stars">2 of 5</span></h3>
+        <p>Dropped it on concrete from ute tray height and it dented near the base. It still seals and insulates, but I expected the powder coat to take more. Size up if you are rough on gear.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r6">Helpful (<span>19</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r7" data-stars="4" data-verified="1" data-helpful="24">
+      <img class="review-thumb" src="./assets/bottle-held.webp" alt="Bottle One in Sage" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Lena F.</b>, Geelong · 30 Aug 2026 · Sage 1 litre · Verified buyer</p>
+        <h3>One fill covers my whole shift <span class="review-stars">4 of 5</span></h3>
+        <p>Nurse, twelve hour shifts, one fill at the start. Cold at the end. It is heavy when full, that is the trade for a litre of steel and water.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r7">Helpful (<span>24</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r8" data-stars="5" data-verified="0" data-helpful="15">
+      <img class="review-thumb" src="./assets/bottle-bone.webp" alt="Bottle One in Bone" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Omar H.</b>, Canberra · 14 Aug 2026 · Bone 750 ml</p>
+        <h3>No metallic taste <span class="review-stars">5 of 5</span></h3>
+        <p>Water tastes like water after a week of daily use and one proper wash. The inside has no coating to flake, which is why I picked it over my old bottle.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r8">Helpful (<span>15</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r9" data-stars="4" data-verified="1" data-helpful="21">
+      <img class="review-thumb" src="./assets/bottle-clay.webp" alt="Bottle One in Clay" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Grace L.</b>, Wollongong · 27 Jul 2026 · Clay 500 ml · Verified buyer</p>
+        <h3>Fits my tote, leaks never <span class="review-stars">4 of 5</span></h3>
+        <p>Rides sideways in my tote next to a laptop, which is a trust exercise. Six weeks, no leaks. Docking one star because the clay is more terracotta than the photos suggested.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r9">Helpful (<span>21</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r10" data-stars="5" data-verified="1" data-helpful="46">
+      <img class="review-thumb" src="./assets/bottle-cold.webp" alt="Bottle One in Cobalt" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Sam K.</b>, Darwin · 11 Jul 2026 · Cobalt 1 litre · Verified buyer</p>
+        <h3>Survives Territory heat <span class="review-stars">5 of 5</span></h3>
+        <p>Left in a hot car through a Darwin afternoon and the water was still cold enough to drink without wincing. That is the whole review.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r10">Helpful (<span>46</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r11" data-stars="3" data-verified="1" data-helpful="9">
+      <img class="review-thumb" src="./assets/bottle-bone.webp" alt="Bottle One in Bone" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Ruth B.</b>, Launceston · 24 Jun 2026 · Bone 1 litre · Verified buyer</p>
+        <h3>Too tall for my cupboard shelf <span class="review-stars">3 of 5</span></h3>
+        <p>My fault for not measuring, the litre is a tall bottle. Swapped to the 750 and it is perfect. Returns process took four days, no fuss.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r11">Helpful (<span>9</span>)</button>
+      </div>
+    </article>
+    <article class="review" id="r12" data-stars="4" data-verified="0" data-helpful="7">
+      <img class="review-thumb" src="./assets/bottle-ink.webp" alt="Bottle One in Ink" width="800" height="1200" loading="lazy">
+      <div class="review-main">
+        <p class="review-meta"><b>Felix D.</b>, Newcastle · 3 Jun 2026 · Ink 750 ml</p>
+        <h3>Quiet, solid, a bit plain <span class="review-stars">4 of 5</span></h3>
+        <p>Does the job without logos shouting at you. The base ring stops it sliding on the train tray table. Wish the ink finish came with a brighter cap option.</p>
+        <button type="button" class="text-btn helpful-btn" data-review="r12">Helpful (<span>7</span>)</button>
+      </div>
+    </article>
+    </div>
+  <noscript><p class="review-status">Reviews are listed in the page source data; enable JavaScript to read them here.</p></noscript>
 </section>
 
-<section class="reviews" id="reviews" aria-label="Reviews">
-  <div class="wrap">
-    <h2>Reviews</h2>
-    <div class="review-head">
-      <div>
-        <div class="big-score" id="avg-score">4.1</div>
-        <div class="stars" id="avg-stars" aria-hidden="true">★★★★☆</div>
-        <p class="label" id="review-count" style="margin-top:8px">12 reviews</p>
-      </div>
-      <div id="dist" aria-label="Rating distribution"></div>
-    </div>
-
-    <form class="filters" id="review-filters" aria-label="Filter reviews">
-      <div class="field">
-        <label for="f-rating">Rating</label>
-        <select id="f-rating">
-          <option value="">All ratings</option>
-          <option value="5">5 stars</option>
-          <option value="4">4 stars</option>
-          <option value="3">3 stars</option>
-          <option value="2">2 stars</option>
-          <option value="1">1 star</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="f-sort">Sort by</label>
-        <select id="f-sort">
-          <option value="recent">Most recent</option>
-          <option value="helpful">Most helpful</option>
-          <option value="high">Highest rating</option>
-          <option value="low">Lowest rating</option>
-        </select>
-      </div>
-      <div class="field" style="flex:1;min-width:200px">
-        <label for="f-search">Search reviews</label>
-        <input id="f-search" type="search" placeholder="Try ice, cap, leak, cage">
-      </div>
-      <label class="check" for="f-verified"><input id="f-verified" type="checkbox"> Verified buyers only</label>
-      <button type="button" class="btn ghost" id="f-clear">Clear filters</button>
-    </form>
-    <p class="label" id="review-result-count" role="status">Showing 12 of 12 reviews</p>
-    <div class="review-list" id="review-list"></div>
+<!-- CLOSE -->
+<section class="close" aria-label="Buy the Bottle One">
+  <img class="close-img" id="close-img" src="./assets/bottle-clay.webp" alt="Orra Bottle One in Clay" width="800" height="1200">
+  <div class="close-copy">
+    <h2 class="close-word">Bottle<br>One</h2>
+    <p class="close-price"><span id="close-variant">Clay · 750 ml</span> — <b id="close-price">$64.00</b></p>
+    <button type="button" class="add-btn add-btn-big" id="close-add">Add Bottle One to cart</button>
+    <p class="close-lines">Free standard delivery over $90, otherwise $9. Promo ORRA10 takes 10% off in the cart.<br>
+    60-day returns. Five-year warranty on the seal and the vacuum.<br>
+    It dents if you drop it on concrete from ute-tray height. Steel is honest that way.</p>
   </div>
 </section>
-
-<div class="marquee" aria-hidden="true"><span class="marquee-track">Cold 24 hours · Hot 12 hours · Quarter-turn cap · Five colourways · Three sizes · Cold 24 hours · Hot 12 hours · Quarter-turn cap · Five colourways · Three sizes ·&nbsp;</span></div>
 </main>
 
-<footer class="site">
-  <div class="wrap">
-    <span>Orra is a fictional brand in a design lab. No real orders, no real payment, reviews are invented.</span>
-    <span><a href="./cart.html">Cart</a> · <a href="./checkout.html">Checkout demo</a> · <a href="#product">Back to product</a></span>
-  </div>
+<footer class="site-foot">
+  <span>Orra is a fictional brand in a design lab. No real orders, no real payment, reviews are invented.</span>
+  <span><a href="./cart.html">Cart</a> · <a href="./checkout.html">Checkout</a> · <a href="#ring-act">Back to the ring</a></span>
 </footer>
 
-<div class="buybar" id="buybar" aria-label="Quick buy">
-  <div class="wrap">
-    <span class="bb-name">Orra Bottle One</span>
-    <span class="bb-meta" id="buybar-meta">Clay · 750 ml · $64.00</span>
-    <button type="button" class="btn primary-cta" id="buybar-add">Add to cart</button>
+<!-- BUY DOCK · present from first paint, never moves -->
+<div class="dock" id="dock" aria-label="Buy the Orra Bottle One">
+  <div class="dock-id">
+    <b>Orra Bottle One</b>
+    <a href="#reviews">4.1 from 12 reviews</a>
+  </div>
+  <div class="dock-colours" role="group" aria-label="Colourway">
+    <span class="dock-colour-name" id="dock-colour-name">Clay</span>
+    <button type="button" class="swatch" data-colour="bone" style="--sw:#e9e2d2" aria-label="Bone" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-colour="ink" style="--sw:#2a2a2e" aria-label="Ink" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-colour="clay" style="--sw:#c05f36" aria-label="Clay" aria-pressed="true"></button>
+    <button type="button" class="swatch" data-colour="sage" style="--sw:#8b9a80" aria-label="Sage" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-colour="cobalt" style="--sw:#2c4fa3" aria-label="Cobalt" aria-pressed="false"></button>
+  </div>
+  <div class="dock-sizes" role="group" aria-label="Size">
+    <button type="button" class="size-btn" data-size="500" aria-pressed="false">500 ml<span>$54</span></button>
+    <button type="button" class="size-btn" data-size="750" aria-pressed="true">750 ml<span>$64</span></button>
+    <button type="button" class="size-btn" data-size="1000" aria-pressed="false">1 litre<span>$74</span></button>
+  </div>
+  <div class="dock-buy">
+    <span class="dock-stock" id="dock-stock" role="status">In stock</span>
+    <span class="dock-price" id="dock-price">$64.00</span>
+    <button type="button" class="add-btn" id="dock-add">Add to cart</button>
   </div>
 </div>
 
-<div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
-  <div class="drawer-head">
-    <h2 id="drawer-title">Your cart</h2>
-    <button type="button" class="icon-btn" id="drawer-close" aria-label="Close cart">✕</button>
-  </div>
-  <div class="drawer-body" id="drawer-body"></div>
-  <div class="drawer-foot" id="drawer-foot"></div>
-</aside>
-
-<dialog class="lightbox" id="lightbox" aria-label="Large product view">
-  <div class="lb-inner">
-    <button type="button" class="icon-btn lb-close" id="lb-close" aria-label="Close large view">✕</button>
-    <div class="lb-stage" id="lb-stage"></div>
-    <p style="margin-top:16px;color:var(--muted)">Orra Bottle One, drawn as SVG in the selected colourway and size. Press Escape to close.</p>
-  </div>
+<!-- SPECS OVERLAY -->
+<dialog class="overlay" id="specs-dialog" aria-labelledby="specs-title">
+  <div class="overlay-head"><h2 id="specs-title">Specifications</h2>
+  <button type="button" class="icon-btn" data-close-overlay aria-label="Close specifications">✕</button></div>
+  <table class="spec-table">
+    <tr><th scope="row">Body</th><td>18/8 stainless steel, double wall, vacuum insulated. Gap <span class="mono">4 mm</span>.</td></tr>
+    <tr><th scope="row">Cold / hot</th><td><span class="mono">24 hrs</span> cold at 32° ambient; <span class="mono">12 hrs</span> above 60° from a 95° fill.</td></tr>
+    <tr><th scope="row">Finish</th><td>Powder coat, five colourways, no interior coating to flake.</td></tr>
+    <tr><th scope="row">Cap</th><td>Quarter-turn, insulated, silicone seal in a groove — pull it out, wash it, push it back. Spare seal in the box.</td></tr>
+    <tr><th scope="row">Sizes</th><td>500 ml (<span class="mono">310 g</span>), 750 ml (<span class="mono">380 g</span>), 1 litre (<span class="mono">450 g</span>). The litre is tall; measure your cupboard shelf.</td></tr>
+    <tr><th scope="row">Mouth</th><td><span class="mono">54 mm</span> — fridge ice cubes and a bottle brush.</td></tr>
+    <tr><th scope="row">Grip / base</th><td>Raised grip ring at the balance point. Silicone base ring: no slide, no ringing on glass.</td></tr>
+    <tr><th scope="row">Care</th><td>Hand wash the cap. Bone shows coffee splashes; wipe them early.</td></tr>
+    <tr><th scope="row">In the box</th><td>Bottle, cap, spare seal, paper sleeve. No plastic.</td></tr>
+    <tr><th scope="row">Honest limits</th><td>Dents on concrete. Litre only just fits some bike cages. Clay reads more terracotta in person.</td></tr>
+  </table>
+  <details class="specs-details"><summary>Specs as plain text (find-in-page copy)</summary>
+    <p>Double-wall vacuum steel, 24 hours cold, 12 hours hot, quarter-turn cap, 54 mm mouth, 500 ml 310 g, 750 ml 380 g, 1 litre 450 g, five powder-coat colourways, spare seal included.</p>
+  </details>
 </dialog>
 
+<!-- CONTACT SHEET OVERLAY · every combination, numbered -->
+<dialog class="overlay overlay-sheet" id="sheet-dialog" aria-labelledby="sheet-title">
+  <div class="overlay-head"><h2 id="sheet-title">Every combination</h2>
+  <button type="button" class="icon-btn" data-close-overlay aria-label="Close contact sheet">✕</button></div>
+  <p class="sheet-note">Fifteen combinations. Sold-out ones say so. Tap one to set the dock.</p>
+  <div class="sheet-grid" id="sheet-grid"><button type="button" class="sheet-cell" data-colour="bone" data-size="500" data-stock="14">
+      <span class="sheet-num mono">01</span>
+      <img src="./assets/bottle-bone.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Bone 500 ml</b><span>$54 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="ink" data-size="500" data-stock="9">
+      <span class="sheet-num mono">02</span>
+      <img src="./assets/bottle-ink.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Ink 500 ml</b><span>$54 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="clay" data-size="500" data-stock="0" disabled>
+      <span class="sheet-num mono">03</span>
+      <img src="./assets/bottle-clay.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Clay 500 ml</b><span>$54 · Out of stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="sage" data-size="500" data-stock="6">
+      <span class="sheet-num mono">04</span>
+      <img src="./assets/bottle-held.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Sage 500 ml</b><span>$54 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="cobalt" data-size="500" data-stock="11">
+      <span class="sheet-num mono">05</span>
+      <img src="./assets/bottle-cold.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Cobalt 500 ml</b><span>$54 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="bone" data-size="750" data-stock="8">
+      <span class="sheet-num mono">06</span>
+      <img src="./assets/bottle-bone.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Bone 750 ml</b><span>$64 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="ink" data-size="750" data-stock="3">
+      <span class="sheet-num mono">07</span>
+      <img src="./assets/bottle-ink.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Ink 750 ml</b><span>$64 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="clay" data-size="750" data-stock="7">
+      <span class="sheet-num mono">08</span>
+      <img src="./assets/bottle-clay.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Clay 750 ml</b><span>$64 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="sage" data-size="750" data-stock="0" disabled>
+      <span class="sheet-num mono">09</span>
+      <img src="./assets/bottle-held.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Sage 750 ml</b><span>$64 · Out of stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="cobalt" data-size="750" data-stock="5">
+      <span class="sheet-num mono">10</span>
+      <img src="./assets/bottle-cold.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Cobalt 750 ml</b><span>$64 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="bone" data-size="1000" data-stock="4">
+      <span class="sheet-num mono">11</span>
+      <img src="./assets/bottle-bone.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Bone 1 litre</b><span>$74 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="ink" data-size="1000" data-stock="12">
+      <span class="sheet-num mono">12</span>
+      <img src="./assets/bottle-ink.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Ink 1 litre</b><span>$74 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="clay" data-size="1000" data-stock="2">
+      <span class="sheet-num mono">13</span>
+      <img src="./assets/bottle-clay.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Clay 1 litre</b><span>$74 · Only 2 left</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="sage" data-size="1000" data-stock="9">
+      <span class="sheet-num mono">14</span>
+      <img src="./assets/bottle-held.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Sage 1 litre</b><span>$74 · In stock</span></span>
+    </button>
+    <button type="button" class="sheet-cell" data-colour="cobalt" data-size="1000" data-stock="0" disabled>
+      <span class="sheet-num mono">15</span>
+      <img src="./assets/bottle-cold.webp" alt="" width="800" height="1200" loading="lazy">
+      <span class="sheet-meta"><b>Cobalt 1 litre</b><span>$74 · Out of stock</span></span>
+    </button>
+    </div>
+</dialog>
+
+<!-- CART DRAWER -->
+<div class="scrim" id="scrim" data-scrim aria-hidden="true"></div>
+<aside class="drawer" id="cart-drawer" data-drawer role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true" inert>
+  <div class="drawer-head"><h2 id="drawer-title">Your cart</h2>
+  <button type="button" class="icon-btn" id="drawer-close" data-drawer-close aria-label="Close cart">✕</button></div>
+  <div class="ship-meter" id="ship-meter">
+    <p><b id="ship-remaining">$90</b> <span id="ship-remaining-label">from free delivery</span></p>
+    <div class="ship-bar" role="progressbar" aria-label="Progress to free delivery" aria-valuemin="0" aria-valuemax="90" aria-valuenow="0" id="ship-bar"><i id="ship-bar-fill"></i></div>
+  </div>
+  <div class="drawer-body" id="drawer-body"><p class="drawer-empty">Nothing in here yet. The ring up top is the fun part.</p></div>
+  <div class="drawer-foot" id="drawer-foot">
+    <form class="promo" id="promo-form">
+      <label class="sr-only" for="promo-input">Promo code</label>
+      <input id="promo-input" placeholder="Promo code — try ORRA10" autocomplete="off">
+      <button type="submit" class="text-btn" id="promo-apply">Apply</button>
+    </form>
+    <p class="promo-msg" id="promo-msg" role="status"></p>
+    <div id="drawer-summary"></div>
+    <a class="add-btn add-btn-block" href="./checkout.html" id="drawer-checkout">Go to checkout</a>
+    <p class="drawer-proof">4.1 from 12 reviews — <a href="#reviews" id="drawer-reviews-link">read the 2-star one too</a>.</p>
+  </div>
+</aside>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="./js/app.js"></script>
+<script>window.ORRA_ASSETS={clay:"./assets/bottle-clay.webp",cobalt:"./assets/bottle-cold.webp",sage:"./assets/bottle-held.webp",bone:"./assets/bottle-bone.webp",ink:"./assets/bottle-ink.webp"};["clay","cobalt","sage","bone","ink"].forEach(function(c){window.ORRA_ASSETS[c+":cold"]="./assets/bottle-cold.webp";window.ORRA_ASSETS[c+":hot"]="./assets/bottle-clay.webp";window.ORRA_ASSETS[c+":sealed"]="./assets/bottle-ink.webp";window.ORRA_ASSETS[c+":held"]="./assets/bottle-held.webp";});</script>
+<script src="./js/data.js"></script>
+<script src="./js/state.js"></script>
+<script src="./js/cart.js"></script>
+<script src="./js/ring.js"></script>
+<script src="./js/stage.js"></script>
+<script src="./js/ui.js"></script>
 </body>
 </html>
