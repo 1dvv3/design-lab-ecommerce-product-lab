@@ -1268,6 +1268,16 @@ window.Orra = window.Orra || {};
     function frame(t) {
       requestAnimationFrame(frame);
       if (document.hidden) return;
+      /* hero at rest: no weather is alive, so don't burn the main
+         thread (rect reads + canvas work) competing with the
+         carousel drag. Resumes the moment the page scrolls or
+         any amount is still decaying. */
+      if (window.scrollY < 2 && amounts.cold < 0.004 &&
+          amounts.hot < 0.004 && amounts.sealed < 0.004 &&
+          amounts.steam < 0.004 && amounts.screenFrost < 0.004) {
+        frame.last = t;
+        return;
+      }
       var vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
       var rawDt = t - (frame.last || t);
       var dt = Math.min(50, rawDt) / 1000;

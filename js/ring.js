@@ -257,6 +257,11 @@ window.Orra = window.Orra || {};
     surface.addEventListener("pointerdown", function (e) {
       if (e.target.closest && e.target.closest("a,input,select,textarea")) return;
       if (e.button !== undefined && e.button !== 0) return;
+      if (e.isPrimary === false) return;
+      if (drag) return; /* one pointer owns the carousel */
+      /* stop focus-scroll / text selection hijacking the drag;
+         click still fires, so prev/next buttons keep working */
+      if (e.pointerType !== "touch") e.preventDefault();
       document.body.classList.add("has-dragged");
       /* grabbing a moving carousel keeps its velocity */
       drag = {
@@ -279,6 +284,11 @@ window.Orra = window.Orra || {};
     });
     surface.addEventListener("pointermove", function (e) {
       if (!drag || e.pointerId !== drag.id) return;
+      /* stuck-drag killer: a missed pointerup (release outside the
+         window, dialog, alt-tab) must never leave the carousel
+         following a buttonless mouse — that reads as "dragging
+         without clicking" and swallows the next real drag */
+      if (e.pointerType !== "touch" && e.buttons === 0) { endDrag(e, true); return; }
       var dx = e.clientX - drag.x;
       drag.x = e.clientX;
       drag.targetP -= dx / unit; /* drag left -> next colour swings in from the right */
@@ -326,6 +336,14 @@ window.Orra = window.Orra || {};
     }
     surface.addEventListener("pointerup", function (e) { endDrag(e, false); });
     surface.addEventListener("pointercancel", function (e) { endDrag(e, true); });
+    /* belt and braces: release anywhere ends the drag, even if
+       pointer capture failed or the pointer left the window */
+    window.addEventListener("pointerup", function (e) { endDrag(e, false); });
+    window.addEventListener("pointercancel", function (e) { endDrag(e, true); });
+    surface.addEventListener("lostpointercapture", function (e) { endDrag(e, true); });
+    window.addEventListener("blur", function () {
+      if (drag) endDrag({ pointerId: drag.id, clientX: drag.x }, true);
+    });
 
     /* ---------- keyboard ---------- */
     stage.addEventListener("keydown", function (e) {
