@@ -225,8 +225,8 @@ body.page-body .site-foot{padding-bottom:44px}
 .sheet-cell:disabled{opacity:.45;cursor:not-allowed}
 .sheet-num{position:absolute;top:8px;left:10px;z-index:2;background:var(--bone);color:var(--ink);padding:1px 7px}
 .sheet-meta{display:grid;padding:9px 11px;font-size:14px;line-height:1.35}
-.scrim{position:fixed;inset:0;background:rgba(20,16,12,.6);z-index:96;opacity:0;pointer-events:none;transition:opacity .35s var(--ease)}
-.scrim.is-open{opacity:1;pointer-events:auto}
+.scrim{position:fixed;inset:0;background:rgba(20,16,12,.6);z-index:96;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s var(--ease),visibility 0s linear .35s}
+.scrim.is-open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .35s var(--ease),visibility 0s}
 .drawer{position:fixed;top:0;right:0;bottom:0;z-index:97;width:min(440px,100vw);
   background:var(--paper);color:var(--ink);border-left:2px solid var(--ink);
   transform:translateX(102%);transition:transform .45s var(--ease);
@@ -857,7 +857,10 @@ body.drawer-open .dock{opacity:0;pointer-events:none}
 
 /* cart drawer + lines: bigger thumbs, shared baselines, filled drawer,
    seal offer as a solid disc, promo aligned */
-.scrim{background:rgba(16,12,9,.78);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+/* pass 11: no full-viewport blur layer while closed (opacity:0 still
+   composited) — blur only exists while the drawer is open */
+.scrim{background:rgba(16,12,9,.78);-webkit-backdrop-filter:none;backdrop-filter:none}
+.scrim.is-open{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .drawer-body{flex:0 1 auto}
 .drawer-notes{padding:6px 24px 18px;margin-top:auto;font-size:15px;display:grid;gap:8px}
 .drawer-notes b{font-weight:600}
@@ -1051,3 +1054,15 @@ body.drawer-open .dock{opacity:0;pointer-events:none}
 
 .error-summary{scroll-margin-top:calc(var(--header-h) + 18px)}
 .field input{scroll-margin-top:calc(var(--header-h) + 18px)}
+
+/* ---------- pass 11: drag engine owns the carousel band ----------
+   touch-action:none on the band so the browser never arbitrates a
+   thumb-arc drag away (pan-y + direction lock = dead gesture).
+   ring.js axis-locks instead: horizontal drags the carousel,
+   vertical scrolls the page 1:1 with momentum. Everywhere else
+   keeps native pan-y. overscroll contain stops pull-to-refresh /
+   scroll chaining stealing the handoff at the page bounds. */
+body{overscroll-behavior-y:contain}
+.ring,.ring-stage,.ring-card,.ring-hint,.ring-shadow{
+  touch-action:none;-webkit-touch-callout:none;
+  user-select:none;-webkit-user-select:none}

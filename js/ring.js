@@ -54,7 +54,8 @@ window.Orra = window.Orra || {};
     stage.setAttribute("aria-label",
       "Colourway carousel. Drag to swing a colour into focus, or use left and right arrow keys. The centre bottle is the selected colour.");
     if (!stage.hasAttribute("tabindex")) stage.setAttribute("tabindex", "0");
-    stage.style.touchAction = "pan-y"; /* vertical scroll still works over the hero */
+    stage.style.touchAction = "none"; /* band owns the gesture; ring.js axis-locks
+                                         and scrolls the page itself on vertical */
 
     var shadow = stage.querySelector("[data-ring-shadow]");
     var live = document.querySelector("[data-ring-live]");
@@ -178,6 +179,7 @@ window.Orra = window.Orra || {};
     }
 
     function springTo(target, keepVelocity) {
+      velocity = Math.max(-VEL_MAX, Math.min(VEL_MAX, velocity));
       if (reduced.matches) {
         snapFrom = p; snapTo = target; snapStart = performance.now();
         mode = "snap"; velocity = 0;
@@ -221,6 +223,7 @@ window.Orra = window.Orra || {};
           var h = Math.min(remaining, 8) / 1000;
           var accel = -SPRING_K * (p - springTarget) - SPRING_C * velocity;
           velocity += accel * h;
+          velocity = Math.max(-VEL_MAX, Math.min(VEL_MAX, velocity));
           p += velocity * h;
           remaining -= h * 1000;
         }
@@ -250,26 +253,142 @@ window.Orra = window.Orra || {};
       if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(frame); }
     }
 
-    /* ---------- pointer: drag, throw, click-to-centre ---------- */
+    /* ---------- pointer: axis-locked drag, throw, click-to-centre ----------
+       Pass 11: the carousel band is touch-action:none (style.css), so the
+       browser never arbitrates the gesture away mid-thumb-arc. We axis-lock
+       ourselves: undecided for the first ~12px (movement buffered, nothing
+       moves), then horizontal owns the carousel (buffered dx applied on
+       lock) or vertical hands off to page scroll, which we drive 1:1 with
+       the finger plus decaying momentum on release. No direction-lock kill:
+       every touch on the band either drags the carousel or scrolls the page.
+       Touches starting outside the band keep native pan-y scroll untouched.
+
+       Scroll-handoff contract for sticky.js: while a vertical handoff (incl.
+       its release momentum) is live, window.__orraDragScroll === true and
+       an 'orra:drag-scroll' CustomEvent (bubbles, detail {phase:'start'|
+       'end', active}) fires on document at each end. During it the page is
+       being scrolled programmatically like native touch scroll — sticky
+       must treat it as native (target follows scrollY, no scrollTo fight)
+       and only settle once the flag clears. */
     var drag = null;
+    var scrollMomentum = null; /* {v: px/s, raf, lastT} */
+    var watchdog = 0;
     var surface = stage.closest("[data-act1]") || stage.parentElement || stage;
     surface.addEventListener("dragstart", function (e) { e.preventDefault(); });
+    /* Android long-press must not raise the context menu (it fires
+       contextmenu + pointercancel and kills the drag) */
+    surface.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+    function setDragScroll(on) {
+      window.__orraDragScroll = on;
+      document.dispatchEvent(new CustomEvent("orra:drag-scroll", {
+        bubbles: true, detail: { phase: on ? "start" : "end", active: on }
+      }));
+    }
+    function stopScrollMomentum() {
+      if (scrollMomentum) { cancelAnimationFrame(scrollMomentum.raf); scrollMomentum = null; }
+      if (window.__orraDragScroll) setDragScroll(false);
+    }
+    function momentumFrame(t) {
+      var m = scrollMomentum;
+      if (!m) return;
+      var dt = Math.max(0, Math.min(50, t - m.lastT));
+      m.lastT = t;
+      if (dt === 0) { m.raf = requestAnimationFrame(momentumFrame); return; }
+      var before = window.scrollY;
+      window.scrollTo({ top: before + m.v * dt / 1000, behavior: "instant" });
+      m.v *= Math.exp(-dt / 360); /* native-feeling decay */
+      if (Math.abs(m.v) < 14 || Math.abs(window.scrollY - before) < 0.01) {
+        stopScrollMomentum(); /* spent, or resting against a scroll bound */
+        return;
+      }
+      m.raf = requestAnimationFrame(momentumFrame);
+    }
+    function startScrollMomentum(v) {
+      v = Math.max(-4200, Math.min(4200, v));
+      if (reduced.matches || Math.abs(v) < 90) { stopScrollMomentum(); return; }
+      scrollMomentum = { v: v, raf: 0, lastT: performance.now() };
+      scrollMomentum.raf = requestAnimationFrame(momentumFrame);
+    }
+    /* a fresh touch/wheel anywhere grabs the page: momentum yields, like native */
+    window.addEventListener("pointerdown", function () {
+      if (scrollMomentum) stopScrollMomentum();
+    }, { passive: true });
+    window.addEventListener("wheel", function () {
+      if (scrollMomentum) stopScrollMomentum();
+    }, { passive: true });
+
+    /* self-healing: a drag with no move for 10s (missed pointerup, dialog,
+       alt-tab) clears itself instead of locking the carousel until reload */
+    function armWatchdog() {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(function () {
+        if (!drag) return;
+        var idle = performance.now() - drag.lastMoveT;
+        if (idle >= 10000) {
+          endDrag({ pointerId: drag.id, clientX: drag.x, clientY: drag.y }, true);
+        } else armWatchdog();
+      }, 10050);
+    }
+
+    function lockX(e) {
+      drag.axis = "x";
+      document.body.classList.add("has-dragged");
+      /* buffered pre-lock dx applies now, so no travel is lost */
+      drag.targetP = drag.startP - (e.clientX - drag.startX) / unit;
+      drag.velSamples = [{ t: e.timeStamp || performance.now(), p: drag.targetP }];
+      startLoop();
+    }
+    function lockY(e) {
+      drag.axis = "y";
+      stage.classList.remove("is-dragging");
+      /* carousel settles where the finger left it; the page takes the gesture */
+      springTo(Math.round(drag.targetP), !reduced.matches);
+      setDragScroll(true);
+      applyScroll(e);
+    }
+    function applyScroll(e) {
+      /* 1:1 finger follow; behavior instant beats html smooth-scroll */
+      window.scrollTo({
+        top: drag.startScrollY - (e.clientY - drag.startY),
+        behavior: "instant"
+      });
+      var now = e.timeStamp || performance.now();
+      drag.scrollSamples.push({ t: now, y: e.clientY });
+      while (drag.scrollSamples.length > 2 && now - drag.scrollSamples[0].t > 140) {
+        drag.scrollSamples.shift();
+      }
+    }
+
     surface.addEventListener("pointerdown", function (e) {
       if (e.target.closest && e.target.closest("a,input,select,textarea")) return;
       if (e.button !== undefined && e.button !== 0) return;
       if (e.isPrimary === false) return;
-      if (drag) return; /* one pointer owns the carousel */
+      /* touch outside the band: native pan-y scroll owns it, untouched */
+      if (e.pointerType === "touch" &&
+          !(e.target.closest && e.target.closest(".ring-stage,.ring-hint"))) return;
+      /* self-healing: a new pointer always replaces any stale drag —
+         one leaked drag must never dead-lock the carousel */
+      stopScrollMomentum();
+      if (drag) endDrag({ pointerId: drag.id, clientX: drag.x, clientY: drag.y }, true);
+      stopScrollMomentum(); /* in case the replaced drag was scroll-momentum */
       /* stop focus-scroll / text selection hijacking the drag;
          click still fires, so prev/next buttons keep working */
       if (e.pointerType !== "touch") e.preventDefault();
-      document.body.classList.add("has-dragged");
+      /* sample times come from e.timeStamp (input time), not handler-run
+         time: queued/coalesced events under main-thread jank must still
+         measure true finger speed, not delivery speed */
+      var now = e.timeStamp || performance.now();
       /* grabbing a moving carousel keeps its velocity */
       drag = {
-        id: e.pointerId, x: e.clientX, startX: e.clientX, startY: e.clientY,
-        startT: performance.now(), locked: null, /* null | 'x' horizontal owns */
-        targetP: p,
-        samples: [{ t: performance.now(), p: p }],
-        velSamples: [{ t: performance.now(), p: p }],
+        id: e.pointerId, pointerType: e.pointerType,
+        x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY,
+        startT: now, lastMoveT: now,
+        axis: e.pointerType === "touch" ? null : "x", /* mouse/pen: drag at once */
+        startP: p, targetP: p, startScrollY: window.scrollY,
+        samples: [{ t: now, p: p }],
+        velSamples: [{ t: now, p: p }],
+        scrollSamples: [{ t: now, y: e.clientY }],
         card: (function (el) {
           while (el && el !== stage) {
             if (el.hasAttribute && el.hasAttribute("data-ring-card")) return el;
@@ -278,47 +397,67 @@ window.Orra = window.Orra || {};
           return null;
         })(e.target)
       };
+      if (drag.axis === "x") document.body.classList.add("has-dragged");
       mode = "drag";
       stage.classList.add("is-moving", "is-dragging");
       try { surface.setPointerCapture(e.pointerId); } catch (err) {}
+      armWatchdog();
       startLoop();
     });
     surface.addEventListener("pointermove", function (e) {
       if (!drag || e.pointerId !== drag.id) return;
-      /* stuck-drag killer: a missed pointerup (release outside the
-         window, dialog, alt-tab) must never leave the carousel
-         following a buttonless mouse — that reads as "dragging
-         without clicking" and swallows the next real drag */
+      /* stuck-drag killer: a missed pointerup must never leave the
+         carousel following a buttonless mouse */
       if (e.pointerType !== "touch" && e.buttons === 0) { endDrag(e, true); return; }
-      /* direction lock: vertical intent belongs to page scroll.
-         touch-action:pan-y normally makes the browser take it and
-         fire pointercancel; where it doesn't (some Safari paths),
-         release cleanly instead of fighting the scroll. */
-      if (e.pointerType === "touch" && !drag.locked) {
-        var adx = Math.abs(e.clientX - drag.startX);
-        var ady = Math.abs(e.clientY - drag.startY);
-        if (ady > 24 && ady > adx * 1.4) { endDrag(e, true); return; }
-        if (adx > 10 && adx >= ady) drag.locked = "x";
+      drag.x = e.clientX; drag.y = e.clientY;
+      drag.lastMoveT = e.timeStamp || performance.now();
+      if (!drag.axis) {
+        var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+        var adx = Math.abs(dx), ady = Math.abs(dy);
+        if (Math.max(adx, ady) < 12) return; /* undecided: buffer, move nothing */
+        /* slight horizontal bias: a thumb arc into a carousel drag starts
+           diagonal; only a clearly vertical intent scrolls the page */
+        if (adx >= ady * 0.75) lockX(e); else lockY(e);
+        return;
       }
-      var dx = e.clientX - drag.x;
-      drag.x = e.clientX;
-      drag.targetP -= dx / unit; /* drag left -> next colour swings in from the right */
-      var now = performance.now();
+      if (drag.axis === "y") { applyScroll(e); return; }
+      drag.targetP = drag.startP - (e.clientX - drag.startX) / unit;
+      var now = e.timeStamp || performance.now();
       drag.velSamples.push({ t: now, p: drag.targetP });
       while (drag.velSamples.length > 2 && now - drag.velSamples[0].t > 170) drag.velSamples.shift();
       startLoop();
     });
     function endDrag(e, cancelled) {
       if (!drag || e.pointerId !== drag.id) return;
-      var travel = Math.abs(e.clientX - drag.startX);
-      var duration = performance.now() - drag.startT;
-      var clickedCard = drag.card;
-      var dragVelSamples = drag.velSamples;
+      var d = drag;
       drag = null;
+      clearTimeout(watchdog);
       stage.classList.remove("is-dragging");
+      try {
+        if (surface.hasPointerCapture && surface.hasPointerCapture(d.id)) {
+          surface.releasePointerCapture(d.id);
+        }
+      } catch (err) {}
 
-      if (!cancelled && travel < 7 && duration < 500 && clickedCard) {
-        var idx = cards.indexOf(clickedCard);
+      if (d.axis === "y") {
+        /* release momentum from fresh samples only: hold-still = no throw.
+           Dividing by time-to-release (not sample span) means a pause
+           before letting go dilutes the speed instead of flinging stale. */
+        var nowY = e.timeStamp || performance.now();
+        var ss = d.scrollSamples.filter(function (s) { return nowY - s.t <= 160; });
+        var vScroll = 0;
+        if (!cancelled && ss.length > 1 && nowY - ss[ss.length - 1].t <= 160) {
+          var s0 = ss[0], s1 = ss[ss.length - 1];
+          if (nowY - s0.t >= 20) vScroll = -(s1.y - s0.y) / (nowY - s0.t) * 1000;
+        }
+        startScrollMomentum(vScroll); /* clears the drag-scroll flag if spent */
+        return;
+      }
+
+      var travel = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
+      var duration = (e.timeStamp || performance.now()) - d.startT;
+      if (!cancelled && travel < 7 && duration < 500 && d.card) {
+        var idx = cards.indexOf(d.card);
         if (idx === front && Math.abs(p - Math.round(p)) < 0.02) {
           /* tapping the centre bottle does nothing surprising; the
              contact sheet lives behind the Colours header button */
@@ -328,18 +467,29 @@ window.Orra = window.Orra || {};
         if (idx >= 0) { goToIndex(idx); return; }
       }
       /* throw velocity: the pointer's own speed counts, not just the
-         lagging track's — a hard flick must travel */
-      if (dragVelSamples && dragVelSamples.length > 1) {
-        var v0 = dragVelSamples[0], v1 = dragVelSamples[dragVelSamples.length - 1];
-        if (v1.t > v0.t) {
-          var pointerVel = (v1.p - v0.p) / (v1.t - v0.t) * 1000 * 1.15;
-          if (Math.abs(pointerVel) > Math.abs(velocity)) velocity = pointerVel;
+         lagging track's — a hard flick must travel. Samples pruned by
+         age at release, so holding still before letting go kills the
+         throw instead of flinging on stale speed. */
+      if (!cancelled) {
+        var now = e.timeStamp || performance.now();
+        var vs = d.velSamples.filter(function (s) { return now - s.t <= 170; });
+        if (vs.length > 1 && now - vs[vs.length - 1].t <= 160) {
+          var v0 = vs[0], v1 = vs[vs.length - 1];
+          if (now - v0.t >= 20) {
+            /* time-to-release denominator: a hold before release dilutes */
+            var pointerVel = (v1.p - v0.p) / (now - v0.t) * 1000 * 1.15;
+            if (Math.abs(pointerVel) > Math.abs(velocity)) velocity = pointerVel;
+          }
+        } else if (now - d.lastMoveT > 200) {
+          velocity = 0; /* held still: no throw, settle where it sits */
         }
       }
+      velocity = Math.max(-VEL_MAX, Math.min(VEL_MAX, velocity));
       if (cancelled || reduced.matches || Math.abs(velocity) < INERTIA_MIN) {
-        springTo(Math.round(p), !reduced.matches);
+        /* settle to where the finger left the track (targetP), not the
+           lagging p — a cancel past halfway must not snap back */
+        springTo(Math.round(d.targetP), !reduced.matches);
       } else {
-        velocity = Math.max(-VEL_MAX, Math.min(VEL_MAX, velocity));
         mode = "inertia";
         stage.classList.add("is-moving");
         startLoop();
@@ -359,7 +509,7 @@ window.Orra = window.Orra || {};
       if (e.target === surface) endDrag(e, true);
     });
     window.addEventListener("blur", function () {
-      if (drag) endDrag({ pointerId: drag.id, clientX: drag.x }, true);
+      if (drag) endDrag({ pointerId: drag.id, clientX: drag.x, clientY: drag.y }, true);
     });
 
     /* ---------- keyboard ---------- */
@@ -385,6 +535,7 @@ window.Orra = window.Orra || {};
     document.addEventListener("orra:variant", function (e) {
       var d = e.detail || {};
       if (d.source === "ring") return;
+      if (drag) return; /* a live gesture owns the carousel; settle re-syncs state */
       var match = -1, colourOnly = -1;
       cards.forEach(function (card, i) {
         if (card.dataset.colour === d.colour) {
@@ -411,6 +562,9 @@ window.Orra = window.Orra || {};
       }, { threshold: 0.05 }).observe(stage);
     }
     document.addEventListener("visibilitychange", function () {
+      if (document.hidden && drag) {
+        endDrag({ pointerId: drag.id, clientX: drag.x, clientY: drag.y }, true);
+      }
       if (!document.hidden && mode !== "idle") startLoop();
     });
     var resizeTimer = 0;
@@ -437,7 +591,10 @@ window.Orra = window.Orra || {};
       prev: function () { springTo(Math.round(p) - 1, true); },
       frontIndex: function () { return front; },
       debug: function () {
-        return { p: p, velocity: velocity, mode: mode, front: front, lean: lean, unit: unit };
+        return { p: p, velocity: velocity, mode: mode, front: front, lean: lean, unit: unit,
+                 axis: drag ? drag.axis : null,
+                 targetP: drag ? drag.targetP : null,
+                 dragScroll: !!window.__orraDragScroll };
       }
     };
   }
