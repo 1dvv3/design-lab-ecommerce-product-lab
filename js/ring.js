@@ -20,7 +20,7 @@
    pointer target through a short lag spring, so the track has weight.
    Release keeps velocity; inertia time constant scales with throw
    speed (a hard flick travels through several colourways, a slow
-   drag moves one), then a spring (k=105, c=13.5, zeta ~0.66) snaps
+   drag moves one), then a spring (k=72, c=9, zeta ~0.53) snaps
    to the nearest card with a visible overshoot — overshoot plus a
    velocity lean about a high pivot is the "swing". Per-card style
    is a pure function of signed offset d from centre: x compresses
@@ -29,7 +29,9 @@
 window.Orra = window.Orra || {};
 
 (function () {
-  var SPRING_K = 52, SPRING_C = 6.2; /* zeta ~0.43: long lazy ease-out, breathing overshoot */
+  var SPRING_K = 72, SPRING_C = 9.0; /* zeta ~0.53: soft breathing overshoot, but the
+                                        tail decays at c/2=4.5/s (was 3.1) so a thrown
+                                        2-card drag settles inside ~2s at 60fps */
   var INERTIA_MIN = 1.6;    /* cards/s: below this, release springs directly */
   var SPRING_HANDOFF = 0.9; /* cards/s: inertia hands off to spring below this */
   var VEL_MAX = 7.5;         /* cards/s throw cap */
@@ -69,7 +71,7 @@ window.Orra = window.Orra || {};
     var front = -1, suppressState = false;
     var visible = true;
     var unit = 235, cardH = 479; /* px per card step, card height */
-    var raf = 0, lastT = 0;
+    var raf = 0, lastT = 0, loopRunning = false;
 
     function measure() {
       var w = stage.clientWidth || 900;
@@ -95,9 +97,9 @@ window.Orra = window.Orra || {};
       for (var i = 0; i < N; i++) {
         var d = offsetOf(i), ad = Math.abs(d), card = cards[i];
         if (ad > 4.6) {
-          if (card.style.opacity !== "0") {
-            card.style.opacity = "0";
-            card.style.pointerEvents = "none";
+          if (card._rOp !== "0") {
+            card._rOp = "0"; card.style.opacity = "0";
+            card._rPE = "none"; card.style.pointerEvents = "none";
           }
           continue;
         }
@@ -117,29 +119,51 @@ window.Orra = window.Orra || {};
            overshoots past centre, then breathes back — no hard landing */
         var disp = (mode === "spring") ? (springTarget - p) : 0;
         var squash = Math.max(-0.032, Math.min(0.032, disp * 0.055)) * frontness;
-        var blur = Math.min(18, 2.2 * Math.pow(ad, 1.6));
-        blur = Math.round(blur * 4) / 4;
-        var bright = Math.max(0.55, 1 - 0.13 * ad);
-        var sat = Math.max(0.6, 1 - 0.12 * ad);
-        var opacity = ad <= 2 ? 1 : Math.max(0, 1 - (ad - 2) * 0.38);
+        /* Round 3B filter cost: rewriting blur+brightness+saturate+
+           drop-shadow on ~9 cards every frame was the dominant drag
+           cost. Now blur/drop-shadow (the convolution filters) live
+           only on the front card +-1 (ad <= 1.5), fading to zero by
+           ad = 2.2 — where frontness already ends the shadow — so
+           there is no pop at the boundary; far cards keep the
+           quantised brightness/saturate + opacity/scale falloff.
+           Every style string is quantised and cached per card, so
+           unchanged values are never rewritten (no raster invalidation
+           for a value that did not move). */
+        var blurK = ad <= 1.5 ? 1 : Math.max(0, (2.2 - ad) / 0.7);
+        var blur = Math.round(Math.min(18, 2.2 * Math.pow(ad, 1.6)) * blurK * 4) / 4;
+        var bright = Math.round(Math.max(0.55, 1 - 0.13 * ad) * 100) / 100;
+        var sat = Math.round(Math.max(0.6, 1 - 0.12 * ad) * 100) / 100;
+        var opacity = Math.round((ad <= 2 ? 1 :
+          Math.max(0, 1 - (ad - 2) * 0.38)) * 200) / 200;
 
-        card.style.transform =
+        var transform =
           "translate(-50%,-50%) translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) " +
           "rotate(" + rot.toFixed(2) + "deg) scale(" + (scale * (1 - squash * 0.6)).toFixed(4) +
           "," + (scale * (1 + squash)).toFixed(4) + ")";
-        card.style.filter =
-          "blur(" + blur + "px) brightness(" + bright.toFixed(3) + ") " +
-          "saturate(" + sat.toFixed(3) + ") " +
-          "drop-shadow(0 " + Math.round(34 * frontness) + "px " +
-          Math.round(30 * frontness) + "px rgba(0,0,0," + (0.38 * frontness).toFixed(3) + "))";
-        card.style.opacity = opacity.toFixed(3);
-        card.style.zIndex = String(100 - Math.round(ad * 10));
-        card.style.pointerEvents = ad > 2.5 ? "none" : "";
+        if (card._rT !== transform) { card._rT = transform; card.style.transform = transform; }
+        var filter = (blur > 0 || frontness > 0.02)
+          ? "blur(" + blur + "px) brightness(" + bright + ") saturate(" + sat + ") " +
+            "drop-shadow(0 " + Math.round(34 * frontness) + "px " +
+            Math.round(30 * frontness) + "px rgba(0,0,0," +
+            Math.round(0.38 * frontness * 100) / 100 + "))"
+          : "brightness(" + bright + ") saturate(" + sat + ")";
+        if (card._rFilter !== filter) {
+          card._rFilter = filter; card.style.filter = filter;
+        }
+        var op = String(opacity);
+        if (card._rOp !== op) { card._rOp = op; card.style.opacity = op; }
+        var zi = String(100 - Math.round(ad * 10));
+        if (card._rZ !== zi) { card._rZ = zi; card.style.zIndex = zi; }
+        var pe = ad > 2.5 ? "none" : "";
+        if (card._rPE !== pe) { card._rPE = pe; card.style.pointerEvents = pe; }
       }
       if (shadow) {
         var stretch = 1 + Math.min(0.3, Math.abs(velocity) * 0.09);
-        shadow.style.transform = "translateX(-50%) scaleX(" + stretch.toFixed(3) + ")";
-        shadow.style.opacity = String(0.55 + Math.min(0.25, Math.abs(velocity) * 0.07));
+        var sT = "translateX(-50%) scaleX(" + stretch.toFixed(3) + ")";
+        if (shadow._rT !== sT) { shadow._rT = sT; shadow.style.transform = sT; }
+        var sO = String(Math.round((0.55 +
+          Math.min(0.25, Math.abs(velocity) * 0.07)) * 200) / 200);
+        if (shadow._rOp !== sO) { shadow._rOp = sO; shadow.style.opacity = sO; }
       }
       var f = frontIndex();
       if (f !== front) {
@@ -195,9 +219,21 @@ window.Orra = window.Orra || {};
 
     function frame(t) {
       raf = 0;
-      var dt = Math.min(250, t - lastT || 16.7);
+      /* dt clamped to [0,250]: under main-thread jank the rAF timestamp
+         can predate the previous frame's, and a negative dt ran the drag
+         chase backwards and stalled the spring so settle never fired.
+         dt<=0 skips integration this frame (render + reschedule only);
+         lastT still takes t, so the next frame's dt covers the gap.
+         lastT=0 means loop (re)start: init from this frame's timestamp
+         with one nominal step instead of a stale-gap jump. */
+      var dt = lastT ? t - lastT : 16.7;
+      if (!(dt > 0)) dt = 0;
+      else if (dt > 250) dt = 250;
       lastT = t;
-      if (!visible || document.hidden) return; /* IO/visibility restarts us */
+      if (!visible || document.hidden) { /* IO/visibility restarts us */
+        loopRunning = false; lastT = 0;
+        return;
+      }
 
       if (mode === "drag" && drag) {
         /* p chases the pointer target: weight + rubber-band feel.
@@ -229,14 +265,22 @@ window.Orra = window.Orra || {};
         }
         if (Math.abs(p - springTarget) < 0.0035 && Math.abs(velocity) < 0.05) {
           p = springTarget;
-          settle();
+          settle(); /* may reschedule for lean/energy decay */
+          if (!raf) { loopRunning = false; lastT = 0; }
           return;
         }
       } else if (mode === "snap") {
-        var pr = Math.min(1, (t - snapStart) / 150);
+        /* clamp both ends: t can predate snapStart (performance.now)
+           under jank, and a negative pr extrapolated p backwards */
+        var pr = Math.max(0, Math.min(1, (t - snapStart) / 150));
         var eased = 1 - Math.pow(1 - pr, 3);
         p = snapFrom + (snapTo - snapFrom) * eased;
-        if (pr >= 1) { p = snapTo; settle(); return; }
+        if (pr >= 1) {
+          p = snapTo;
+          settle();
+          if (!raf) { loopRunning = false; lastT = 0; }
+          return;
+        }
       }
 
       /* velocity lean, smoothed so bottles swing rather than jitter */
@@ -247,10 +291,17 @@ window.Orra = window.Orra || {};
       render();
       if (mode !== "idle") startLoop();
       else if (Math.abs(lean) > 0.008 || energy > 0.008) startLoop();
-      else { lean = 0; energy = 0; render(); }
+      else { lean = 0; energy = 0; render(); loopRunning = false; lastT = 0; }
     }
     function startLoop() {
-      if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(frame); }
+      if (raf) return;
+      /* Never seed lastT from performance.now(): that clock can run
+         ahead of the next rAF timestamp, making the first dt negative.
+         On a cold start lastT=0 and frame() inits it from the frame's
+         own timestamp; mid-loop calls (end of frame, settle) keep the
+         running lastT so real frame spacing is measured. */
+      if (!loopRunning) { loopRunning = true; lastT = 0; }
+      raf = requestAnimationFrame(frame);
     }
 
     /* ---------- pointer: axis-locked drag, throw, click-to-centre ----------
@@ -336,7 +387,11 @@ window.Orra = window.Orra || {};
       document.body.classList.add("has-dragged");
       /* buffered pre-lock dx applies now, so no travel is lost */
       drag.targetP = drag.startP - (e.clientX - drag.startX) / unit;
-      drag.velSamples = [{ t: e.timeStamp || performance.now(), p: drag.targetP }];
+      /* seed with the press point too: a flick that locks and releases
+         inside one coalesced move still has a measurable speed (the
+         age filter at release drops the seed if the press was held) */
+      drag.velSamples = [{ t: drag.startT, p: drag.startP },
+                         { t: e.timeStamp || performance.now(), p: drag.targetP }];
       startLoop();
     }
     function lockY(e) {
@@ -409,23 +464,36 @@ window.Orra = window.Orra || {};
       /* stuck-drag killer: a missed pointerup must never leave the
          carousel following a buttonless mouse */
       if (e.pointerType !== "touch" && e.buttons === 0) { endDrag(e, true); return; }
-      drag.x = e.clientX; drag.y = e.clientY;
-      drag.lastMoveT = e.timeStamp || performance.now();
-      if (!drag.axis) {
-        var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
-        var adx = Math.abs(dx), ady = Math.abs(dy);
-        if (Math.max(adx, ady) < 12) return; /* undecided: buffer, move nothing */
-        /* slight horizontal bias: a thumb arc into a carousel drag starts
-           diagonal; only a clearly vertical intent scrolls the page */
-        if (adx >= ady * 0.75) lockX(e); else lockY(e);
-        return;
+      /* Replay every coalesced sub-event, not just the delivered one:
+         under jank (or on a 120Hz+ digitiser) a whole flick can arrive
+         as a single pointermove, and sampling only its endpoint left
+         one velocity sample, so the throw read as v=0 and momentum
+         died. Each sub-event carries its own position + timeStamp, so
+         axis-lock, target and both velocity sample streams (carousel
+         throw and vertical scroll handoff) see the true finger path.
+         Synthetic events report no coalesced list: fall back to [e]. */
+      var subs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
+      if (!subs || !subs.length) subs = [e];
+      for (var i = 0; i < subs.length; i++) {
+        var s = subs[i];
+        drag.x = s.clientX; drag.y = s.clientY;
+        drag.lastMoveT = s.timeStamp || performance.now();
+        if (!drag.axis) {
+          var dx = s.clientX - drag.startX, dy = s.clientY - drag.startY;
+          var adx = Math.abs(dx), ady = Math.abs(dy);
+          if (Math.max(adx, ady) < 12) continue; /* undecided: buffer, move nothing */
+          /* slight horizontal bias: a thumb arc into a carousel drag starts
+             diagonal; only a clearly vertical intent scrolls the page */
+          if (adx >= ady * 0.75) lockX(s); else lockY(s);
+          continue; /* later sub-events in this batch take the locked path */
+        }
+        if (drag.axis === "y") { applyScroll(s); continue; }
+        drag.targetP = drag.startP - (s.clientX - drag.startX) / unit;
+        var now = s.timeStamp || performance.now();
+        drag.velSamples.push({ t: now, p: drag.targetP });
+        while (drag.velSamples.length > 2 && now - drag.velSamples[0].t > 170) drag.velSamples.shift();
       }
-      if (drag.axis === "y") { applyScroll(e); return; }
-      drag.targetP = drag.startP - (e.clientX - drag.startX) / unit;
-      var now = e.timeStamp || performance.now();
-      drag.velSamples.push({ t: now, p: drag.targetP });
-      while (drag.velSamples.length > 2 && now - drag.velSamples[0].t > 170) drag.velSamples.shift();
-      startLoop();
+      if (drag.axis === "x") startLoop();
     });
     function endDrag(e, cancelled) {
       if (!drag || e.pointerId !== drag.id) return;
@@ -444,6 +512,10 @@ window.Orra = window.Orra || {};
            Dividing by time-to-release (not sample span) means a pause
            before letting go dilutes the speed instead of flinging stale. */
         var nowY = e.timeStamp || performance.now();
+        /* release point is a sample too: finger travel between the last
+           move and pointerup counts toward handoff speed (a hold still
+           dilutes via the time-to-release denominator below) */
+        if (!cancelled) d.scrollSamples.push({ t: nowY, y: e.clientY });
         var ss = d.scrollSamples.filter(function (s) { return nowY - s.t <= 160; });
         var vScroll = 0;
         if (!cancelled && ss.length > 1 && nowY - ss[ss.length - 1].t <= 160) {
@@ -472,6 +544,13 @@ window.Orra = window.Orra || {};
          throw instead of flinging on stale speed. */
       if (!cancelled) {
         var now = e.timeStamp || performance.now();
+        /* release point is a sample too (axis x only, so a sub-lock
+           near-tap can't manufacture a throw): travel after the last
+           move event counts, a hold still dilutes below */
+        if (d.axis === "x") {
+          d.targetP = d.startP - (e.clientX - d.startX) / unit;
+          d.velSamples.push({ t: now, p: d.targetP });
+        }
         var vs = d.velSamples.filter(function (s) { return now - s.t <= 170; });
         if (vs.length > 1 && now - vs[vs.length - 1].t <= 160) {
           var v0 = vs[0], v1 = vs[vs.length - 1];
@@ -558,10 +637,12 @@ window.Orra = window.Orra || {};
     if ("IntersectionObserver" in window) {
       new IntersectionObserver(function (entries) {
         visible = entries[0].isIntersecting;
+        if (!visible) lastT = 0; /* pending frame must not integrate the offscreen gap */
         if (visible && mode !== "idle") startLoop();
       }, { threshold: 0.05 }).observe(stage);
     }
     document.addEventListener("visibilitychange", function () {
+      if (document.hidden) lastT = 0; /* rAF pauses hidden; don't integrate the gap on return */
       if (document.hidden && drag) {
         endDrag({ pointerId: drag.id, clientX: drag.x, clientY: drag.y }, true);
       }

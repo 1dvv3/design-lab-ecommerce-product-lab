@@ -47,10 +47,25 @@ window.Orra = window.Orra || {};
       if (n <= 3) return { n: n, level: "low", text: "Only " + n + " left in " + name + " " + label + "." };
       return { n: n, level: "ok", text: "In stock. Ships within 2 business days." };
     },
-    price: function () { return Orra.SIZES[state.size].price; }
+    price: function () { return Orra.SIZES[state.size].price; },
+    /* Re-announce the current variant without changing it. ui.js
+       calls this after DOMContentLoaded (see below) so subscribers
+       that registered during DOMContentLoaded still hear "init". */
+    announce: function (source) { emit(source || "init"); }
   };
 
-  /* Announce the restored variant once the DOM can hear it. */
+  /* Announce the restored variant once the DOM can hear it.
+     Caveat: this listener was registered before ring.js/stage.js
+     registered theirs, so on DOMContentLoaded it fires BEFORE
+     their init runs and before the ring's orra:variant listener
+     exists — the ring therefore misses this first "init" and its
+     own init only exact-matches colour+size against its 10 cards,
+     leaving the 5 colour/size combos with no card (e.g. ink/1000,
+     bone/500) centred on clay/750 with the word painted CLAY.
+     ui.js (last script) re-announces "init" from its own
+     DOMContentLoaded listener, which runs after ring init in the
+     same dispatch; the ring's handler colour-matches as a
+     fallback, so the restored colour centres correctly. */
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", function () { emit("init"); });
   } else {

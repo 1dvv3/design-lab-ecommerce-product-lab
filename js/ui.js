@@ -20,7 +20,7 @@
   /* Build marker: bumped with the ?v= cache-bust in the HTML.
      Footer shows it; ?debug=1 overlay prints it. Lets Daksh tell
      at a glance which build a phone (or a bfcache restore) runs. */
-  var BUILD = "v11";
+  var BUILD = "v12";
   window.Orra = window.Orra || {};
   Orra.BUILD = BUILD;
   function dbgLog(msg) { if (Orra.debugLog) Orra.debugLog(msg); }
@@ -44,7 +44,7 @@
   }
 
   /* ---------------- variant -> dock / word / close ----------------
-     Motion rules (v11):
+     Motion rules (v12):
      - While the ring moves (drag / inertia / spring) the heavy
        cascade is deferred: ring-front updates ONLY the big word.
        No state.set per centre crossing, so no renderVariant, no
@@ -1045,7 +1045,55 @@
     if (e.persisted && !dockMove) paintVariant(Orra.state.get(), {});
   });
 
-  /* initial paint (init events also fire on DOMContentLoaded) */
+  /* Persisted-variant sync (v12): state.js announces "init" from a
+     DOMContentLoaded listener registered before ring.js, so it
+     fires before ring init registers its orra:variant listener.
+     Ring init then only exact-matches colour+size against its 10
+     cards; the 5 combos with no card (bone/500, clay/500,
+     sage/750, cobalt/1000, ink/1000) stayed centred on clay/750,
+     ring-front painted the word CLAY, and the first drag settled
+     onto the wrong colour (silently switching size when that
+     colour was out of stock in the persisted size).
+     ui.js is the last script, so a DOMContentLoaded listener
+     registered here runs AFTER ring/stage init within the same
+     dispatch (still before first paint): re-announce "init" and
+     the ring's handler centres the restored colour (exact card
+     if one exists, else nearest card of that colour — the dock
+     keeps owning the size), repainting word/field via ring-front
+     and dock/price via renderVariant. Idempotent for the 10
+     exact combos (ring already front, handler no-ops).
+     One rAF retry covers a ring init deferred past
+     DOMContentLoaded; it stops the moment the user grabs the
+     ring or a dock move starts, so it can never fight a gesture. */
+  function announceInit() {
+    if (Orra.state.announce) Orra.state.announce("init");
+    else {
+      var v = Orra.state.get();
+      document.dispatchEvent(new CustomEvent("orra:variant", {
+        detail: { colour: v.colour, size: v.size, source: "init" }
+      }));
+    }
+  }
+  function syncInitialVariant(retriesLeft) {
+    announceInit();
+    if (!retriesLeft || !$("[data-ring]")) return;
+    requestAnimationFrame(function () {
+      if (dockMove || ringMoving()) return; /* user's hand owns it now */
+      var ringReady = !!(Orra.ring && Orra.ring.debug);
+      if (!ringReady || frontColour() !== Orra.state.get().colour) {
+        syncInitialVariant(retriesLeft - 1);
+      }
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () {
+      syncInitialVariant(120); /* ~2s of frames, only while unsynced */
+    });
+  } else {
+    syncInitialVariant(120); /* ui.js itself loaded after DOMContentLoaded */
+  }
+
+  /* initial paint (init re-announced above on DOMContentLoaded) */
   renderVariant();
   renderCart({ items: Orra.cart.items(), count: Orra.cart.count(), totals: Orra.cart.totals("standard") });
 })();

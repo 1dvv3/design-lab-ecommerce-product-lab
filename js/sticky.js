@@ -12,14 +12,22 @@
    Settle is armed ONLY by genuine vertical intent (wheel, a touch
    gesture that actually scrolled the page vertically, keyboard
    scroll, or the ring's vertical drag-scroll handoff) — never by
-   taps or horizontal carousel drags. It waits for real rest
-   (scrollend + velocity sampling + a sustained observed-quiet
-   window, so a main-thread gap during an Android fling can't fake
-   rest), never fights a finger, momentum, the drag-scroll handoff,
-   anchors, scrollbar drags or open overlays, and if it is blocked
-   it reschedules instead of silently dropping — a residual offset
-   near the hero always returns to exactly 0 unless the user
-   clearly moves on. Reduced motion: plain native scroll. */
+   taps or horizontal carousel drags. It waits for real rest:
+   observed position stability across real time (spread-out
+   observations, no unobserved gaps) AND no scroll velocity sampled
+   over >=300ms, with the quiet window scaled up when the measured
+   rAF cadence is slow — so frame/event starvation during a fling
+   can't fake rest and the spring never fights momentum. Wheel
+   settle additionally waits ~900ms after the last wheel input, so
+   slow notches break through instead of springing back between
+   them. Resize/rotate re-composes: a settle in flight retargets
+   its stage's recomputed position, resting near a stage re-arms
+   to that same stage, and a resize mid-momentum keeps the settle
+   armed for the true rest. Blocked settles reschedule instead of
+   silently dropping (including momentum resuming inside the catch
+   radius) — a residual offset near the hero always returns to
+   exactly 0 unless the user clearly moves on. Reduced motion:
+   plain native scroll. */
 window.Orra = window.Orra || {};
 
 (function () {
@@ -55,27 +63,48 @@ window.Orra = window.Orra || {};
        they run or the user clearly moves on (rest outside the
        catch radius, anchor jump, scrollbar grab, reduced motion) */
     var armed = false, armedAt = 0, armAnchorY = 0, armSource = "";
+    var forcedStageId = null;    /* resize re-compose: same stage id */
+    var forcedMaxDist = 0;       /* how far that settle may travel */
+    var settleRetries = 0;
     var settleTimer = 0, settleElapsed = 0, settleStageId = null;
     var settleStartY = 0;        /* spring origin: lag vs grab test */
+    var lastWheelT = 0;          /* last wheel input (900ms gate) */
 
     var gesture = null;          /* current touch sequence */
     var dragScrollActive = false;/* ring vertical handoff in progress */
 
     var resizeTimer = 0, pendingResize = false;
+    var resizeSnap = null;       /* context at first resize of a burst */
+    var lastResizeFlushT = 0;
     var lastWinW = window.innerWidth, lastWinH = window.innerHeight;
 
     /* rest detection: non-programmatic scroll samples + observed
        quiet. Quiet must be OBSERVED over a sustained window
-       (multiple timer/frame observations with an unchanged
-       position), so a main-thread stall mid-fling — where scroll
-       events simply stop arriving — cannot look like rest. */
+       (spread-out timer/frame observations with an unchanged
+       position and no unobserved gap), so a main-thread stall
+       mid-fling — where scroll events simply stop arriving and
+       scrollY reads stale — cannot look like rest. The window
+       scales with the measured rAF cadence: the slower frames
+       arrive, the longer stability must be proven. Velocity is
+       sampled over a >=300ms span and is NEVER zeroed just for
+       going stale (stale samples are exactly the starvation
+       case); a fast last-known velocity extends the quiet window
+       that must elapse before settle may start. */
     var samples = [];            /* {t, y} non-programmatic scrolls */
-    var velocity = 0;            /* px/s, from samples */
+    var velocity = 0;            /* px/s, best available span */
+    var velLong = 0;             /* px/s over a >=300ms span */
+    var lastSampleT = 0;
     var lastScrollY = window.scrollY;
     var lastScrollMoveT = 0;     /* last non-programmatic move > .5px */
     var lastScrollEndT = 0;      /* last native scrollend */
     var quietSince = 0, quietObs = 0, lastObsY = window.scrollY;
+    var lastObserveT = 0, lastObsCountT = 0;
     var restEstablished = false;
+    /* rAF cadence: EMA + decaying peak gap (starvation shows up
+       as peak gaps long before the EMA admits it) */
+    var prevFrameT = 0, frameGapEMA = 16.7, frameGapPeak = 16.7;
+    var cadenceT = 0;
+    var obsGapEMA = 16.7, obsGapPeak = 16.7, obsCadenceT = 0;
     var progTrail = [];          /* {t, y} our own scrollTo positions */
     var lastProgY = -1, lastProgT = 0;
 
@@ -176,19 +205,87 @@ window.Orra = window.Orra || {};
       targetY = clampY(targetY);
     }
 
-    /* resize: debounced, and deferred while a finger / settle /
-       drag-scroll owns the page — height-only address-bar changes
-       must not recompute destinations mid-gesture. Recompute runs
-       after quiet, and always before a settle starts. */
+    /* resize: debounced, and deferred while a finger / drag-scroll
+       owns the page — height-only address-bar changes must not
+       recompute destinations mid-gesture. A settle in flight does
+       NOT defer the flush: destinations are recomputed and the
+       spring retargets its stage's new position, so a resize
+       mid-settle still lands exactly composed instead of on the
+       old stage. Resting near a stage (or mid-momentum with a
+       settle armed) likewise re-arms on flush — see below. */
     function flushResize() {
       if (!pendingResize) return;
-      if (touching || settling || dragScroll()) {
+      if (touching || dragScroll()) {
         clearTimeout(resizeTimer);
         resizeTimer = setTimeout(flushResize, 200);
         return;
       }
       pendingResize = false;
+      var now = performance.now();
+      lastResizeFlushT = now;
+      var snap = resizeSnap; resizeSnap = null;
       computeStages();
+      if (reduced.matches) { targetY = window.scrollY; return; }
+      if (now < suppressSettleUntil) {
+        if (!animating && !nativeScroll) targetY = window.scrollY;
+        return;
+      }
+      /* fresh rest proof from the flush: pre-resize quiet/velocity
+         say nothing about the post-resize page */
+      function resetQuiet() {
+        quietSince = now; quietObs = 0; lastObsY = window.scrollY;
+        lastObserveT = now; lastObsCountT = now;
+        restEstablished = false;
+      }
+      if (settling) {
+        /* retarget the same stage at its recomputed position */
+        var st = stageById(settleStageId) ||
+                 (snap && stageById(snap.stageId));
+        samples = []; velocity = 0; velLong = 0;
+        lastScrollMoveT = now; resetQuiet();
+        if (st) {
+          settleStageId = st.id; settleStartY = window.scrollY;
+          settleElapsed = 0;
+          armed = true; forcedStageId = st.id;
+          forcedMaxDist = Math.abs(window.scrollY - st.y) + vh;
+          kick();
+          return;
+        }
+        settling = false;
+      }
+      var snapStage = snap && snap.stageId ? stageById(snap.stageId) : null;
+      var restingNow = restEstablished || quietSatisfied(now) ||
+                       now - lastScrollMoveT > quietNeed(now);
+      /* allowance: however far recomputation moved the stage from
+         where the user rested (a rotate can move it >1 viewport),
+         plus the catch radius; farther than that means the user
+         moved on after the resize */
+      var allowance = snapStage
+        ? Math.abs((snap.scrollY || 0) - snapStage.y) + vh * 0.32 : 0;
+      if (snapStage && (snap.wasSettling || snap.atRest || restingNow) &&
+          Math.abs(window.scrollY - snapStage.y) <= allowance) {
+        /* rotate/resize at rest near a stage: re-compose to the
+           SAME stage (identity captured pre-resize), even if the
+           recomputed stage now sits outside the catch radius */
+        samples = []; velocity = 0; velLong = 0;
+        lastScrollMoveT = now; resetQuiet();
+        armSettle("resize", snapStage.id, false, allowance);
+        kick();
+        return;
+      }
+      if (snap && (snap.wasArmed || snap.moving) && armed) {
+        /* resize mid-momentum: keep the settle armed for the true
+           rest. Samples span the resize discontinuity, so drop
+           them, but keep the last-known velocity and require a
+           full quiet window from the flush — momentum continuing
+           past the resize keeps resetting it via scroll moves. */
+        samples = [];
+        lastScrollMoveT = Math.max(lastScrollMoveT, now);
+        resetQuiet();
+        scheduleSettle(140);
+        kick();
+        return;
+      }
       if (!animating && !nativeScroll) targetY = window.scrollY;
     }
     function requestRecompute(delay) {
@@ -200,6 +297,28 @@ window.Orra = window.Orra || {};
       var w = window.innerWidth, h = window.innerHeight;
       var widthChanged = w !== lastWinW;
       lastWinW = w; lastWinH = h;
+      if (!pendingResize) {
+        /* first event of a burst: capture context against the OLD
+           stages before anything recomputes. Stage identity (not
+           position) is what re-compose must preserve. */
+        var now = performance.now();
+        var near = nearestStage(window.scrollY);
+        var atRest = !touching && !dragScroll() &&
+          Math.abs(velLong) <= 80 &&
+          (settling || restEstablished ||
+           now - lastScrollMoveT > 500 || now - lastInput > 1500);
+        resizeSnap = {
+          scrollY: window.scrollY,
+          stageId: settling ? settleStageId
+                   : (near.dist < vh * 0.32 ? near.stage.id : null),
+          wasSettling: settling,
+          wasArmed: armed,
+          atRest: atRest,
+          moving: !atRest && (armed || touching ||
+                   Math.abs(velLong) > 40 ||
+                   now - lastScrollMoveT < 500)
+        };
+      }
       requestRecompute(widthChanged ? 120 : 180);
     }
     computeStages();
@@ -235,50 +354,140 @@ window.Orra = window.Orra || {};
     /* ---- rest / momentum detection ---- */
     function sampleScroll(now, y) {
       samples.push({ t: now, y: y });
-      while (samples.length && now - samples[0].t > 240) samples.shift();
-      if (samples.length >= 2) {
-        var a = samples[0], b = samples[samples.length - 1];
-        if (b.t - a.t >= 30) velocity = (b.y - a.y) / ((b.t - a.t) / 1000);
+      while (samples.length > 1 && now - samples[0].t > 900) samples.shift();
+      lastSampleT = now;
+      var b = samples[samples.length - 1];
+      /* long-span velocity: sample nearest to 350ms before the
+         latest, span must be >=300ms. A short-span sample never
+         overwrites it — under starvation the long span is the
+         only honest read of fling speed. */
+      var best = null, bestErr = Infinity;
+      for (var i = 0; i < samples.length - 1; i++) {
+        var span = b.t - samples[i].t;
+        if (span < 300 || span > 700) continue;
+        var err = Math.abs(span - 350);
+        if (err < bestErr) { bestErr = err; best = samples[i]; }
       }
+      if (best) {
+        velLong = (b.y - best.y) / ((b.t - best.t) / 1000);
+        velocity = velLong;
+        return;
+      }
+      var a = samples[0];
+      if (b.t - a.t >= 50)
+        velocity = (b.y - a.y) / ((b.t - a.t) / 1000);
+    }
+    function effectiveFrameInterval(now) {
+      /* cadence from a previous episode says nothing about now.
+         Observation cadence counts too: if timers/frames only get
+         to observe every few hundred ms, that IS the frame rate
+         rest detection has to work with. */
+      var eff = 16.7;
+      if (cadenceT && now - cadenceT <= 5000)
+        eff = Math.max(eff, frameGapEMA, frameGapPeak);
+      if (obsCadenceT && now - obsCadenceT <= 5000)
+        eff = Math.max(eff, obsGapEMA, obsGapPeak);
+      return Math.min(400, eff);
+    }
+    /* quiet window that must elapse, fully observed, after the
+       last move before settle may start. Scales with measured
+       frame cadence (10fps => ~2.4x) and with last-known fling
+       velocity: the faster it was moving when samples stopped,
+       the longer stability must be proven — that is the fake-rest
+       case, where events starve but momentum has not ended.
+       scrollend after the last move is a strong native rest
+       signal and shortens (but does not remove) the window. */
+    function quietNeed(now) {
+      var scale = Math.sqrt(effectiveFrameInterval(now) / 16.7);
+      var scrollEnded = lastScrollEndT > lastScrollMoveT && lastScrollEndT > 0;
+      var base = scrollEnded ? 300 : 460;
+      var need = Math.min(1700, base * scale);
+      var v = Math.abs(velLong);
+      if (v > 40) {
+        var extra = Math.min(550, (v - 40) / 3);
+        need += scrollEnded ? Math.min(250, extra) : extra;
+      }
+      return need;
     }
     function quietSatisfied(now) {
-      if (!quietSince || quietObs < 2) return false;
-      /* scrollend after the last move is a strong rest signal and
-         shortens the window; without it, require a longer
-         sustained observed quiet */
-      var need = (lastScrollEndT > lastScrollMoveT && lastScrollEndT > 0)
-        ? 150 : 280;
+      if (!quietSince) return false;
+      var need = quietNeed(now);
       if (now - quietSince < need) return false;
       if (now - lastScrollMoveT < need) return false;
-      /* still creeping at speed: not rest, whatever the clock says */
-      if (Math.abs(velocity) > 40 && now - lastScrollMoveT < 160) return false;
+      /* observations must be spread across the window, not bunched
+         timer catch-ups after a stall (counted >=30ms apart);
+         the count scales with cadence so chronically sparse
+         observation can still prove rest over the longer window */
+      var eff = Math.max(30, effectiveFrameInterval(now));
+      var needObs = Math.max(3, Math.min(14, Math.round(need / eff * 0.7)));
+      if (quietObs < needObs) return false;
       return true;
     }
     function observeRest(now) {
-      if (now - lastScrollMoveT > 240) velocity = 0; /* samples stale */
       var y = window.scrollY;
       if (Math.abs(y - lastObsY) > 0.5) {
+        /* movement seen by polling even if scroll events starved:
+           feed the same velocity/move bookkeeping (our own glide
+           and spring positions are programmatic, not momentum) */
+        if (!settling && !isProgrammatic(y, now)) {
+          sampleScroll(now, y);
+          lastScrollMoveT = now;
+        }
         lastObsY = y; quietSince = now; quietObs = 0;
+        lastObserveT = now; lastObsCountT = now;
         restEstablished = false;
         return;
       }
-      if (!quietSince) quietSince = now;
-      quietObs++;
+      if (!quietSince) {
+        quietSince = now; quietObs = 1;
+        lastObserveT = now; lastObsCountT = now;
+        return;
+      }
+      /* an unobserved gap longer than the cadence can explain:
+         stability during it was never witnessed (scrollY may have
+         read stale through a stall), so the window restarts */
+      var gapLimit = Math.max(220, effectiveFrameInterval(now) * 3.5);
+      if (lastObserveT && now - lastObserveT > gapLimit &&
+          now - lastObserveT > 350) {
+        quietSince = now; quietObs = 0; lastObsCountT = now;
+      }
+      lastObserveT = now;
+      if (now - lastObsCountT >= 30) {
+        var ogap = now - lastObsCountT;
+        if (ogap < 2000) {
+          /* counted observations are throttled to >=30ms, so
+             subtract that floor: 33ms counted cadence = 60fps */
+          var osample = Math.max(16.7, ogap - 16);
+          obsGapEMA += (Math.min(osample, 400) - obsGapEMA) * 0.15;
+          obsGapPeak = Math.max(Math.min(osample, 1000), obsGapPeak * 0.94);
+          obsCadenceT = now;
+        }
+        quietObs++; lastObsCountT = now;
+      }
       /* established rest (for scrollbar-takeover detection) needs
          a longer quiet than settle itself, so a momentum tail can
          never masquerade as rest-then-external-move */
-      if (quietSatisfied(now) && now - quietSince >= 450)
+      if (quietSatisfied(now) &&
+          now - quietSince >= Math.max(700, quietNeed(now) * 1.5)) {
         restEstablished = true;
+        velLong = 0; velocity = 0; /* rest proven: velocity is 0 */
+      }
     }
 
     /* ---- settle arming ---- */
     function disarm() {
-      armed = false; armSource = "";
+      armed = false; armSource = ""; forcedStageId = null;
+      forcedMaxDist = 0;
       clearTimeout(settleTimer);
     }
-    function armSettle(source) {
+    /* forcedId: resize re-compose to that exact stage; genuine
+       input arms without it and clears any forced stage */
+    function armSettle(source, forcedId, keepRetries, maxDist) {
       armed = true; armedAt = performance.now();
       armAnchorY = window.scrollY; armSource = source;
+      forcedStageId = forcedId || null;
+      forcedMaxDist = forcedId ? (maxDist || vh * 0.9) : 0;
+      if (!keepRetries) settleRetries = 0;
       scheduleSettle(420);
     }
     function scheduleSettle(delay) {
@@ -307,6 +516,10 @@ window.Orra = window.Orra || {};
       flushResize();
       if (pendingResize) return "resize";
       observeRest(now);
+      /* slow wheel notches: never settle between them — the
+         spring-back used to fight breakthrough. Settle only
+         after ~900ms with no wheel input at all. */
+      if (now - lastWheelT < 900) return "wheel";
       if (now - lastInput < 550) return "recent";
       if (!quietSatisfied(now)) return "momentum";
       /* wheel glide not yet rendered (starved rAF): targetY holds
@@ -316,9 +529,15 @@ window.Orra = window.Orra || {};
       if (armSource === "wheel" &&
           Math.abs(targetY - window.scrollY) > 2 &&
           now - lastInput < 2500) return "glide";
-      /* settle from where the page actually came to rest */
+      velLong = 0; velocity = 0; samples = []; /* rest proven */
+      /* settle from where the page actually came to rest; a forced
+         (resize re-compose) settle goes to its own stage even if
+         recomputation moved it outside the catch radius */
       targetY = clampY(window.scrollY);
-      var near = nearestStage(targetY);
+      var forced = forcedStageId ? stageById(forcedStageId) : null;
+      var near = forced
+        ? { stage: forced, dist: Math.abs(targetY - forced.y) }
+        : nearestStage(targetY);
       if (near.dist <= 0.5) {
         /* already composed — but land EXACTLY on the stage (a
            sub-pixel residual at the hero freezes the bottle
@@ -328,7 +547,10 @@ window.Orra = window.Orra || {};
         disarm();
         return "done";
       }
-      if (near.dist >= vh * 0.32) { disarm(); return "done"; } /* moved on */
+      if (near.dist >= (forced ? Math.max(vh * 0.9, forcedMaxDist)
+                                : vh * 0.32)) {
+        disarm(); return "done"; /* moved on */
+      }
       settling = true; nativeScroll = false;
       settleStageId = near.stage.id;
       settleStartY = window.scrollY;
@@ -369,10 +591,21 @@ window.Orra = window.Orra || {};
       }
     }
     function frame(t) {
-      var dt = Math.min(100, t - (lastFrame || t)) / 1000;
+      var dt = Math.min(200, t - (lastFrame || t)) / 1000;
       lastFrame = t;
       var now = performance.now();
       frameEpisode++;
+      /* measured rAF cadence (uncapped gaps within a continuous
+         episode) drives the quiet-window scaling */
+      if (prevFrameT && frameEpisode > 1) {
+        var gap = t - prevFrameT;
+        if (gap > 0 && gap < 1000) {
+          frameGapEMA += (Math.min(gap, 400) - frameGapEMA) * 0.15;
+          frameGapPeak = Math.max(Math.min(gap, 1000), frameGapPeak * 0.94);
+          cadenceT = now;
+        }
+      }
+      prevFrameT = t;
       checkDragScroll();
 
       /* anchor jump in flight: sync, never fight it */
@@ -410,18 +643,34 @@ window.Orra = window.Orra || {};
       }
       if (!settling && armed) maybeStartSettle(now);
 
-      if (settling) {
+      if (settling && pendingResize) {
+        /* resize in flight: hold position until the flush
+           retargets the spring to the recomputed stage — never
+           spring toward the pre-resize destination meanwhile */
+        targetY = window.scrollY;
+      } else if (settling) {
         var st = stageById(settleStageId) || nearestStage(targetY).stage;
         settleElapsed += dt; /* frame time, not wall: a hidden tab
                                 must not snap/abort the spring */
         targetY += (st.y - targetY) * (1 - Math.exp(-dt / 0.14));
         if (Math.abs(st.y - targetY) < 0.6) targetY = st.y;
-        if (settleElapsed > 3) {
-          /* hard cap: snap if close, otherwise give the page back */
+        var cap = 3 + Math.min(4, Math.abs(settleStartY - st.y) / vh);
+        if (settleElapsed > cap) {
+          /* hard cap: snap if close; if still inside the catch
+             radius, re-arm for a fresh rest proof instead of
+             dropping the residual; otherwise give the page back */
           if (Math.abs(st.y - window.scrollY) < vh * 0.08) {
             targetY = st.y; progScrollTo(st.y);
-          } else targetY = window.scrollY;
-          settling = false; disarm();
+            settling = false; disarm();
+          } else if ((Math.abs(st.y - window.scrollY) < vh * 0.32 ||
+                      forcedStageId) && settleRetries < 2) {
+            settleRetries++;
+            settling = false; targetY = window.scrollY;
+            armSettle(armSource || "retry", forcedStageId, true, forcedMaxDist);
+          } else {
+            targetY = window.scrollY;
+            settling = false; disarm();
+          }
         }
       }
 
@@ -437,7 +686,14 @@ window.Orra = window.Orra || {};
         else noProgressFrames++;
         prevDiff = diff; lastCurY = cur;
         if (noProgressFrames > 50) {
-          targetY = cur; settling = false; disarm(); stopLoop();
+          targetY = cur;
+          if (settling && settleRetries < 2 &&
+              (forcedStageId || nearestStage(cur).dist < vh * 0.32)) {
+            settleRetries++; settling = false;
+            armSettle(armSource || "retry", forcedStageId, true,
+                      forcedMaxDist);
+          } else { settling = false; disarm(); }
+          stopLoop();
           return;
         }
         var step = diff * (1 - Math.exp(-dt / 0.085));
@@ -483,6 +739,8 @@ window.Orra = window.Orra || {};
       if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
       e.preventDefault();
       lastInput = performance.now();
+      lastWheelT = lastInput;
+      if (resizeSnap) resizeSnap.stageId = null; /* user took over */
       settling = false; nativeScroll = false;
       /* note: touching is owned by touch events alone — a wheel
          event must not clear a finger that is still down */
@@ -565,7 +823,10 @@ window.Orra = window.Orra || {};
         Math.abs(dScroll) > 12 ||                /* page really scrolled */
         (!mostlyHorizontal && Math.abs(dScroll) > 6) ||
         (!g.multi && g.maxDy > 28 && g.maxDy > g.maxDx * 1.15);
-      if (genuine) armSettle(e.type === "touchcancel" ? "touchcancel" : "touch");
+      if (genuine) {
+        if (resizeSnap) resizeSnap.stageId = null; /* user took over */
+        armSettle(e.type === "touchcancel" ? "touchcancel" : "touch");
+      }
       else if (armed) scheduleSettle(500); /* pending residual resumes */
       kick();
     }
@@ -578,6 +839,7 @@ window.Orra = window.Orra || {};
                  el.tagName === "SELECT" || el.isContentEditable)) return;
       if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", " ", "Home", "End"]
           .indexOf(e.key) !== -1) {
+        if (resizeSnap) resizeSnap.stageId = null; /* user took over */
         nativeScroll = true; targetY = window.scrollY;
         lastInput = performance.now(); settling = false;
         armSettle("key");
@@ -605,24 +867,44 @@ window.Orra = window.Orra || {};
           restEstablished = false;
           /* movement from established rest with no genuine input
              recently = scrollbar / find-in-page / external jump:
-             the user moved on, drop any pending settle */
+             the user moved on, drop any pending settle — UNLESS
+             the movement is resize-induced (pending/recent flush)
+             or it lands still inside the catch radius, where it
+             is far more likely momentum resuming after a fake
+             rest: then keep the settle armed for the true rest
+             instead of dropping it inside the catch. */
           if (armed && wasRest && !touching && !dragScroll() &&
               now - lastInput > 700 &&
               Math.abs(y - armAnchorY) > 24) {
-            disarm(); settling = false;
+            if (pendingResize || now - lastResizeFlushT < 900) {
+              armAnchorY = y;
+            } else if (nearestStage(y).dist < vh * 0.32) {
+              armAnchorY = y;
+              scheduleSettle(200);
+            } else {
+              disarm(); settling = false;
+            }
           }
           /* grabbed mid-settle (scrollbar): hand the page back at
              once. A merely LAGGING scroll event (heavy main thread)
              reports a position between the spring origin and the
              last commanded position — that is not a grab and must
              not cancel the spring short of the stage. Only a
-             position outside that whole interval is external. */
-          if (settling && now - lastProgT < 1200) {
+             position outside that whole interval is external.
+             Resize jumps are not grabs (the flush retargets), and
+             an external position still inside the catch radius is
+             momentum the spring should not have fought: cancel
+             the spring but re-arm for the true rest. */
+          if (settling && now - lastProgT < 1200 &&
+              !pendingResize && now - lastResizeFlushT >= 600) {
             var lo = Math.min(settleStartY, lastProgY) - 24;
             var hi = Math.max(settleStartY, lastProgY) + 24;
             if (y < lo || y > hi) {
-              settling = false; disarm();
+              settling = false;
               nativeScroll = true; targetY = y;
+              if (nearestStage(y).dist < vh * 0.32)
+                armSettle("momentum", forcedStageId, true, forcedMaxDist);
+              else disarm();
             }
           }
         }
@@ -661,6 +943,11 @@ window.Orra = window.Orra || {};
                  armed: armed, armSource: armSource,
                  touching: touching, dragScroll: dragScroll(),
                  velocity: Math.round(velocity),
+                 velLong: Math.round(velLong),
+                 quietNeed: Math.round(quietNeed(performance.now())),
+                 frameInterval: Math.round(effectiveFrameInterval(performance.now())),
+                 wheelAge: Math.round(performance.now() - lastWheelT),
+                 forced: forcedStageId,
                  pendingResize: pendingResize,
                  nearest: near.stage.id,
                  dist: Math.round(near.dist) };

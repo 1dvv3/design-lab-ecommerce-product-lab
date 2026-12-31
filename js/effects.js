@@ -25,17 +25,40 @@ window.Orra = window.Orra || {};
      heavy is forced now: init waits for true idle (or scroll
      approaching the chapters), bakes run in yielded slices and
      pause while a pointer is down. */
-  var pointerDown = false, lastInteract = 0;
-  window.addEventListener("pointerdown", function () {
-    pointerDown = true; lastInteract = performance.now();
+  var pointerDown = false, heroPointerDown = false, lastInteract = 0;
+  var downPointers = {}, heroPointers = {};
+  function refreshPointerState() {
+    pointerDown = Object.keys(downPointers).length > 0;
+    heroPointerDown = Object.keys(heroPointers).length > 0;
+  }
+  window.addEventListener("pointerdown", function (e) {
+    downPointers[e.pointerId] = 1;
+    /* a press on the hero (or anywhere while the hero is the stage)
+       is the drag bakes/init must never tax; chapter presses are
+       scrolls, and urgent chapter slices may run through those */
+    if (window.scrollY < window.innerHeight * 0.55 ||
+        (e.target && e.target.closest && e.target.closest("[data-act1]")))
+      heroPointers[e.pointerId] = 1;
+    refreshPointerState(); lastInteract = performance.now();
   }, { passive: true });
   ["pointerup", "pointercancel"].forEach(function (type) {
-    window.addEventListener(type, function () {
-      pointerDown = false; lastInteract = performance.now();
+    window.addEventListener(type, function (e) {
+      delete downPointers[e.pointerId];
+      delete heroPointers[e.pointerId];
+      refreshPointerState(); lastInteract = performance.now();
     }, { passive: true });
   });
+  window.addEventListener("blur", function () {
+    downPointers = {}; heroPointers = {}; refreshPointerState();
+  });
 
-  function init() {
+  /* Round 3B: init is a generator driven in small budgeted chunks
+     (see driveInit at the tail) — it used to be one synchronous
+     ~300-500ms throttled task that froze a drag starting inside it.
+     Yields sit between every heavy phase (DOM inserts, canvas
+     allocations, each sprite); the driver pauses between chunks
+     while a hero pointer is down. */
+  function* initGen() {
     var canvas = document.getElementById("weather");
     var coldSec = document.getElementById("cold");
     var hotSec = document.getElementById("hot");
@@ -78,11 +101,13 @@ window.Orra = window.Orra || {};
     /* the air column: fixed layer whose backdrop (field, glow, word)
        refracts through the haze filter — inserted after the flare so
        it warps the sunlight wash too; mask keeps it off the bottle */
+    yield;
     var hazeAir = document.createElement("div");
     hazeAir.className = "haze-air";
     hazeAir.setAttribute("aria-hidden", "true");
     if (flare && flare.parentNode) flare.parentNode.insertBefore(hazeAir, flare.nextSibling);
     else document.body.appendChild(hazeAir);
+    yield;
     /* melt word split per letter so each glyph sags its own amount */
     function splitLetters(el) {
       if (!el || el.querySelector(".ml")) return [];
@@ -99,6 +124,7 @@ window.Orra = window.Orra || {};
     var dripLetters = splitLetters(meltDrip);
     var MELT_SAG = [0.25, 1, 0.55];      /* H holds, o slumps, t leans */
     var DRIP_STRETCH = [2.6, 1.8, 3.2]; /* per-letter drip length */
+    yield;
 
     var W = 0, H = 0, DPR = 1;
     function resize() {
@@ -111,6 +137,7 @@ window.Orra = window.Orra || {};
       canvas.style.width = W + "px"; canvas.style.height = H + "px";
     }
     resize();
+    yield;
     /* Pass 11 resize storm guard: mobile address-bar show/hide fires
        resize with height-only deltas; reallocating three full-screen
        canvases (and rebuilding flake pools) each time janked scroll.
@@ -157,6 +184,7 @@ window.Orra = window.Orra || {};
         hazeSpring.vel = Math.max(-280, Math.min(280, hazeSpring.vel));
       }
     }, { passive: true });
+    yield;
     var lastScrollY = window.scrollY, scrollVel = 0;
 
     /* ---------- cold helpers: seeded rng, value noise, grown ferns ----------
@@ -192,7 +220,7 @@ window.Orra = window.Orra || {};
        ~60deg shortening toward the tip, one level of sub-barbs, the odd
        starved side skipped. Segment-by-segment so width and alpha taper
        like real frost — root solid, tips feathery. Never a scratch line. */
-    function drawFern(c, rnd, x, y, ang, len, w0, alpha, rgb, curve) {
+    function* drawFern(c, rnd, x, y, ang, len, w0, alpha, rgb, curve) {
       var steps = Math.max(6, Math.round(len / 15));
       var px = x, py = y, a = ang, i, s, pts = [[px, py, a]];
       for (i = 1; i <= steps; i++) {
@@ -230,6 +258,7 @@ window.Orra = window.Orra || {};
             }
           }
         }
+        if ((i & 3) === 3) yield; /* one fern is many strokes: slice inside it */
       }
     }
 
@@ -243,6 +272,31 @@ window.Orra = window.Orra || {};
     var FW = 660, FH = 1470;
     if (frostCanvas) { frostCanvas.width = FW; frostCanvas.height = FH; }
     var frostPattern = null, frostStages = null, frostReady = false;
+    /* Round 3B: full-canvas bake steps (upscale draws, blur draws,
+       putImageData) used to run as single non-yielded steps and blow
+       the slice budget by 10-40x under throttle. They now run in
+       horizontal bands with a yield per band. Band heights divide
+       the 2x wash/mask scales evenly, and blur bands draw with an
+       8px source pad under a strip clip, so output is identical to
+       the unbanded draw. */
+    function* drawBanded(c, src, dw, dh, bands, pad) {
+      var strip = Math.ceil(dh / bands), y0, y1, dy0, dy1;
+      for (y0 = 0; y0 < dh; y0 += strip) {
+        y1 = Math.min(dh, y0 + strip);
+        dy0 = Math.max(0, y0 - (pad || 0)); dy1 = Math.min(dh, y1 + (pad || 0));
+        c.save(); c.beginPath(); c.rect(0, y0, dw, y1 - y0); c.clip();
+        c.drawImage(src, 0, dy0 * src.height / dh, src.width,
+                    (dy1 - dy0) * src.height / dh, 0, dy0, dw, dy1 - dy0);
+        c.restore(); yield;
+      }
+    }
+    function* putBanded(c, img, w, h, bands) {
+      var strip = Math.ceil(h / bands), y0;
+      for (y0 = 0; y0 < h; y0 += strip) {
+        c.putImageData(img, 0, 0, 0, y0, w, Math.min(strip, h - y0));
+        yield;
+      }
+    }
     /* Pass 11: bakes are generators, driven in <8ms yielded slices
        by the scheduler below — never one synchronous block. */
     function* bakeFrostGen() {
@@ -253,10 +307,11 @@ window.Orra = window.Orra || {};
       var wash = document.createElement("canvas"); wash.width = WW; wash.height = WH;
       var wc = wash.getContext("2d");
       var img = wc.createImageData(WW, WH), px = img.data;
+      yield; /* allocations are their own step, never stacked on rows */
       var thick = new Float32Array(WW * WH), field = new Float32Array(WW * WH);
       var x, y, i;
       for (y = 0; y < WH; y++) {
-        if ((y & 7) === 0) yield;
+        if ((y & 1) === 0) yield;
         var v = y / WH;
         var vert = Math.max(0.42, sstep(0.58, 0.99, v) * 0.94, (1 - sstep(0.04, 0.30, v)) * 0.96);
         vert = clamp01(vert + Math.exp(-Math.pow(v - 0.20, 2) / 0.004) * 0.22);
@@ -280,10 +335,11 @@ window.Orra = window.Orra || {};
           px[o + 3] = 255 * (0.12 + 0.68 * Math.pow(T, 1.15));
         }
       }
-      wc.putImageData(img, 0, 0);
+      yield* putBanded(wc, img, WW, WH, 6);
       var pat = document.createElement("canvas"); pat.width = FW; pat.height = FH;
       var c = pat.getContext("2d");
-      c.drawImage(wash, 0, 0, FW, FH);
+      yield;
+      yield* drawBanded(c, wash, FW, FH, 7, 0);
       /* ferns embedded in the wash: seeded at base, cap, edges and a few
          interior nucleation points, growing toward the cold */
       function* fernForest(pass) {
@@ -292,26 +348,26 @@ window.Orra = window.Orra || {};
         var ox = pass === 0 ? 2.2 : 0, oy = pass === 0 ? 2.6 : 0;
         var am = pass === 0 ? 0.20 : 1, k;
         for (k = 0; k < 12; k++) {
-          drawFern(c, rnd, 175 + rnd() * 310 + ox, FH * 0.985 + oy,
+          yield* drawFern(c, rnd, 175 + rnd() * 310 + ox, FH * 0.985 + oy,
                    -Math.PI / 2 + (rnd() - 0.5) * 0.62, 165 + rnd() * 185,
                    2.6 + rnd() * 0.9, 0.20 * am, rgb, (rnd() - 0.5) * 0.7);
           yield;
         }
         for (k = 0; k < 8; k++) {
-          drawFern(c, rnd, 215 + rnd() * 230 + ox, FH * 0.045 + oy,
+          yield* drawFern(c, rnd, 215 + rnd() * 230 + ox, FH * 0.045 + oy,
                    Math.PI / 2 + (rnd() - 0.5) * 0.62, 115 + rnd() * 145,
                    2.3 + rnd() * 0.8, 0.19 * am, rgb, (rnd() - 0.5) * 0.7);
           yield;
         }
         for (k = 0; k < 11; k++) {
           var left = k % 2 === 0;
-          drawFern(c, rnd, (left ? 152 : FW - 152) + ox, FH * (0.24 + rnd() * 0.62) + oy,
+          yield* drawFern(c, rnd, (left ? 152 : FW - 152) + ox, FH * (0.24 + rnd() * 0.62) + oy,
                    (left ? 0 : Math.PI) + (rnd() - 0.5) * 0.85, 90 + rnd() * 130,
                    2.0 + rnd() * 0.7, 0.17 * am, rgb, (rnd() - 0.5) * 0.8);
           yield;
         }
         for (k = 0; k < 6; k++) {
-          drawFern(c, rnd, 205 + rnd() * 250 + ox, FH * (0.34 + rnd() * 0.4) + oy,
+          yield* drawFern(c, rnd, 205 + rnd() * 250 + ox, FH * (0.34 + rnd() * 0.4) + oy,
                    -Math.PI / 2 + (rnd() - 0.5) * 1.5, 75 + rnd() * 105,
                    1.8 + rnd() * 0.6, 0.15 * am, rgb, (rnd() - 0.5) * 0.9);
           yield;
@@ -319,11 +375,12 @@ window.Orra = window.Orra || {};
       }
       var fernC = document.createElement("canvas");
       fernC.width = FW; fernC.height = FH;
+      yield;
       var fc = fernC.getContext("2d"), mainC = c; c = fc;
       yield* fernForest(0); yield* fernForest(1);
       c = mainC;
       try { c.filter = "blur(1.4px)"; } catch (e) {}
-      c.drawImage(fernC, 0, 0);
+      yield* drawBanded(c, fernC, FW, FH, 7, 8);
       try { c.filter = "none"; } catch (e) {}
       /* multi-scale grain, density follows thickness: fine crystals,
          medium soft clumps, rare 1px glints (never crosses) */
@@ -333,7 +390,7 @@ window.Orra = window.Orra || {};
         if (rnd() > thick[(gy >> 1) * WW + (gx >> 1)] * 1.25) continue;
         c.fillStyle = "rgba(242,250,255," + (0.07 + rnd() * 0.19).toFixed(3) + ")";
         c.beginPath(); c.arc(gx, gy, 0.8 + rnd() * 1.3, 0, 6.283); c.fill();
-        if ((++placed % 1200) === 0) yield;
+        if ((++placed % 350) === 0) yield;
       }
       placed = 0; guard = 0;
       while (placed < 620 && guard++ < 9000) {
@@ -345,7 +402,7 @@ window.Orra = window.Orra || {};
         cg.addColorStop(1, "rgba(240,249,255,0)");
         c.fillStyle = cg;
         c.beginPath(); c.arc(gx, gy, cr, 0, 6.283); c.fill();
-        if ((++placed % 80) === 0) yield;
+        if ((++placed % 20) === 0) yield;
       }
       for (i = 0; i < 44; i++) {
         gx = 150 + rnd() * 360; gy = FH - Math.pow(rnd(), 1.35) * FH;
@@ -353,7 +410,7 @@ window.Orra = window.Orra || {};
         c.beginPath(); c.arc(gx, gy, 0.7 + rnd() * 0.8, 0, 6.283); c.fill();
       }
       /* thin top wash so ferns sit IN the frost, not drawn on it */
-      c.globalAlpha = 0.20; c.drawImage(wash, 0, 0, FW, FH); c.globalAlpha = 1;
+      c.globalAlpha = 0.20; yield* drawBanded(c, wash, FW, FH, 7, 0); c.globalAlpha = 1;
       /* coverage stage masks (half res: soft irregular front).
          Built locally and published atomically with the pattern:
          chunked baking yields between stages, and drawFrost must
@@ -363,16 +420,17 @@ window.Orra = window.Orra || {};
       for (var s = 0; s < 5; s++) {
         var thr = 0.80 - (0.2 + s * 0.2) * 0.68;
         var mc = document.createElement("canvas"); mc.width = MW; mc.height = MH;
+        yield;
         var mctx = mc.getContext("2d");
         var mimg = mctx.createImageData(MW, MH), mp = mimg.data;
-        for (y = 0; y < MH; y++) { if ((y & 31) === 0) yield; for (x = 0; x < MW; x++) {
+        for (y = 0; y < MH; y++) { if ((y & 7) === 0) yield; for (x = 0; x < MW; x++) {
           var f = field[y * WW + x];
           var a = clamp01((f - (thr - 0.14)) / 0.14);
           var oo = (y * MW + x) * 4;
           mp[oo] = mp[oo + 1] = mp[oo + 2] = 255;
           mp[oo + 3] = 255 * a * a * (3 - 2 * a);
         } }
-        mctx.putImageData(mimg, 0, 0);
+        yield* putBanded(mctx, mimg, MW, MH, 5);
         stages.push(mc);
       }
       frostPattern = pat;
@@ -396,6 +454,7 @@ window.Orra = window.Orra || {};
         sfDivs.push(sfd);
       }
     }
+    yield; /* sfDivs inserts done; bake defs + scheduler next */
     function* bakeScreenFrostGen(portrait) {
       if (!sfDivs.length) return;
       var SW = portrait ? 1000 : 1600, SH = portrait ? 1600 : 1000;
@@ -407,10 +466,11 @@ window.Orra = window.Orra || {};
       var washC = document.createElement("canvas"); washC.width = HW; washC.height = HH;
       var wc2 = washC.getContext("2d");
       var img = wc2.createImageData(HW, HH), px = img.data;
+      yield;
       var field = new Float32Array(HW * HH);
       var x, y;
       for (y = 0; y < HH; y++) {
-        if ((y & 7) === 0) yield;
+        if ((y & 1) === 0) yield;
         var dy = Math.min(y, HH - y) / (HH / 2);
         for (x = 0; x < HW; x++) {
           var dx = Math.min(x, HW - x) / (HW / 2);
@@ -430,8 +490,8 @@ window.Orra = window.Orra || {};
           px[o + 3] = 255 * clamp01((f - 0.30) / 0.55) * 0.58;
         }
       }
-      wc2.putImageData(img, 0, 0);
-      c.drawImage(washC, 0, 0, SW, SH);
+      yield* putBanded(wc2, img, HW, HH, 6);
+      yield* drawBanded(c, washC, SW, SH, 10, 0);
       var unit = Math.min(SW, SH) / 1000;
       function* sfForest(pass) {
         var rnd = mkRng(555111);
@@ -452,7 +512,7 @@ window.Orra = window.Orra || {};
             var t = dist / lenE;
             var cornerness = Math.pow(Math.abs(t - 0.5) * 2, 2.4);
             if (rnd() < 0.30 + cornerness * 0.7) {
-              drawFern(c, rnd,
+              yield* drawFern(c, rnd,
                 e.x0 + (e.x1 - e.x0) * t + ox, e.y0 + (e.y1 - e.y0) * t + oy,
                 e.ang + (rnd() - 0.5) * 0.72,
                 (80 + rnd() * 120) * (0.45 + cornerness * 0.95) * unit,
@@ -469,7 +529,7 @@ window.Orra = window.Orra || {};
           var ex = edge === 0 ? u * SW : edge === 1 ? u * SW : edge === 2 ? inset : SW - inset;
           var ey = edge === 0 ? inset : edge === 1 ? SH - inset : u * SH;
           var inward = Math.atan2(SH / 2 - ey, SW / 2 - ex);
-          drawFern(c, rnd, ex + ox, ey + oy, inward + (rnd() - 0.5) * 0.95,
+          yield* drawFern(c, rnd, ex + ox, ey + oy, inward + (rnd() - 0.5) * 0.95,
                    (42 + rnd() * 68) * unit, 1.9 * unit, 0.21 * am, rgb,
                    (rnd() - 0.5) * 0.8);
           yield;
@@ -477,11 +537,12 @@ window.Orra = window.Orra || {};
       }
       var sfFern = document.createElement("canvas");
       sfFern.width = SW; sfFern.height = SH;
+      yield;
       var sfc = sfFern.getContext("2d"), sfMain = c; c = sfc;
       yield* sfForest(0); yield* sfForest(1);
       c = sfMain;
       try { c.filter = "blur(0.9px)"; } catch (e) {}
-      c.drawImage(sfFern, 0, 0);
+      yield* drawBanded(c, sfFern, SW, SH, 10, 8);
       try { c.filter = "none"; } catch (e) {}
       /* grain graded by the field + pinpoint glints */
       var rnd = mkRng(27182818), placed = 0, guard = 0, gx, gy;
@@ -490,7 +551,7 @@ window.Orra = window.Orra || {};
         if (rnd() > clamp01((field[(gy >> 1) * HW + (gx >> 1)] - 0.12) / 0.6)) continue;
         c.fillStyle = "rgba(243,250,255," + (0.05 + rnd() * 0.22).toFixed(3) + ")";
         c.beginPath(); c.arc(gx, gy, 0.4 + rnd() * 1.2, 0, 6.283); c.fill();
-        if ((++placed % 1200) === 0) yield;
+        if ((++placed % 350) === 0) yield;
       }
       for (var gi = 0; gi < 80; gi++) {
         gx = rnd() * SW; gy = rnd() * SH;
@@ -502,36 +563,46 @@ window.Orra = window.Orra || {};
       var thresholds = [0.74, 0.56, 0.38];
       for (var s = 0; s < 3; s++) {
         var sc2 = document.createElement("canvas"); sc2.width = SW; sc2.height = SH;
+        yield;
         var sctx = sc2.getContext("2d");
-        sctx.drawImage(tex, 0, 0);
+        yield* drawBanded(sctx, tex, SW, SH, 10, 0);
         var mimg = sctx.createImageData(HW, HH), mp = mimg.data;
         for (var i2 = 0; i2 < HW * HH; i2++) {
-          if ((i2 & 32767) === 0) yield;
+          if ((i2 & 8191) === 0) yield;
           var a = clamp01((field[i2] - (thresholds[s] - 0.13)) / 0.13);
           var oo = i2 * 4;
           mp[oo] = mp[oo + 1] = mp[oo + 2] = 255;
           mp[oo + 3] = 255 * a * a * (3 - 2 * a);
         }
         var mask = document.createElement("canvas"); mask.width = HW; mask.height = HH;
-        mask.getContext("2d").putImageData(mimg, 0, 0);
+        yield;
+        yield* putBanded(mask.getContext("2d"), mimg, HW, HH, 6);
         sctx.globalCompositeOperation = "destination-in";
-        sctx.drawImage(mask, 0, 0, SW, SH);
+        yield* drawBanded(sctx, mask, SW, SH, 10, 0);
         /* canvas child, not a data-URL background: no encode/decode */
         sc2.setAttribute("aria-hidden", "true");
         sfDivs[s].textContent = "";
         sfDivs[s].appendChild(sc2);
       }
     }
-    /* ---------- bake scheduler (pass 11) ----------
-       Frost / screen-frost / caustics are generators driven in
-       yielded slices (<8ms each): idle slices via requestIdleCallback
-       with NO timeout forcing, paused while a pointer is down, so a
-       bake can never freeze the first drag. When a chapter actually
-       needs a texture (amount > 0) slices go urgent — one per frame
-       — and the texture fades in progressively instead of the page
-       freezing to produce it. Scroll approaching the chapters also
-       starts the queue early. */
+    /* ---------- bake scheduler (pass 11, round 3B) ----------
+       Frost / screen-frost / caustics are generators driven in small
+       yielded slices. Round 3B fixes three starvation/tax modes:
+       (1) urgent slices pause while a pointer is down on the hero —
+           returning from the chapters with bakes queued used to tax
+           every hero drag frame until they finished;
+       (2) idle slices use requestIdleCallback WITH a timeout, so
+           progress is guaranteed even when rAF loops starve idle
+           callbacks indefinitely — but a timeout-forced slice still
+           refuses to run under any pointer down, deferring instead;
+       (3) urgency is chapter-scoped: frame() downgrades it back at
+           the hero, where the timeout path drains the queue gently.
+       When a chapter actually needs a texture, slices go urgent —
+       one small slice per frame — and the texture fades in
+       progressively instead of the page freezing to produce it. */
     var bakeJobs = [], bakeRunning = false, bakeUrgent = false;
+    var bakePaused = false, bakeSlices = 0, bakeMaxSliceMs = 0;
+    var bakeMaxStepMs = 0;
     var frostQueued = false, sfQueued = false;
     var causticsQueued = false, causticsDone = false;
     function queueJob(gen, onDone) {
@@ -575,29 +646,52 @@ window.Orra = window.Orra || {};
     }
     function scheduleSlice() {
       if (bakeUrgent) requestAnimationFrame(runSlice);
-      else if (window.requestIdleCallback) requestIdleCallback(runSlice);
+      else if (window.requestIdleCallback)
+        requestIdleCallback(runSlice, { timeout: 250 });
       else setTimeout(runSlice, 16);
     }
     function runSlice(deadline) {
-      if (!bakeJobs.length) { bakeRunning = false; bakeUrgent = false; return; }
-      if (pointerDown && !bakeUrgent) { setTimeout(runSlice, 250); return; }
-      var budget = bakeUrgent ? 10 : 6;
-      if (deadline && deadline.timeRemaining)
-        budget = Math.max(1, Math.min(budget, deadline.timeRemaining()));
-      var t0 = performance.now();
+      if (!bakeJobs.length) {
+        bakeRunning = false; bakeUrgent = false; bakePaused = false; return;
+      }
+      /* pause rules: urgent slices never tax a hero drag; idle and
+         timeout-forced slices never run under any pointer. The
+         recheck timer keeps the chain alive so progress resumes
+         ~120ms after release with no new trigger needed. */
+      if (heroPointerDown || (!bakeUrgent && pointerDown)) {
+        bakePaused = true; setTimeout(runSlice, 120); return;
+      }
+      bakePaused = false;
+      /* urgent: one small slice per frame. True idle: use the idle
+         period (capped, and the loop bails between steps if a hero
+         pointer lands). Timeout-forced (main thread busy): small
+         slice, just enough to guarantee drain. */
+      var budget = bakeUrgent ? 7 : 8; /* timeout-forced: 8ms/250ms drain */
+      if (!bakeUrgent && deadline && deadline.timeRemaining &&
+          !deadline.didTimeout)
+        budget = Math.max(5, Math.min(12, deadline.timeRemaining()));
+      var t0 = performance.now(), elapsed = 0;
       while (bakeJobs.length) {
         var job = bakeJobs[0];
-        if (job.gen.next().done) {
+        var stepT0 = performance.now();
+        var stepDone = job.gen.next().done;
+        var stepMs = performance.now() - stepT0;
+        if (stepMs > bakeMaxStepMs) bakeMaxStepMs = stepMs;
+        if (stepDone) {
           bakeJobs.shift();
           if (job.onDone) job.onDone();
         }
-        if (performance.now() - t0 >= budget) break;
+        elapsed = performance.now() - t0;
+        if (elapsed >= budget || heroPointerDown) break;
       }
+      bakeSlices++;
+      if (elapsed > bakeMaxSliceMs) bakeMaxSliceMs = elapsed;
       if (bakeJobs.length) scheduleSlice();
       else { bakeRunning = false; bakeUrgent = false; }
     }
-    if (window.requestIdleCallback) requestIdleCallback(function () { ensureBakes(false); });
-    else setTimeout(function () { ensureBakes(false); }, 1500);
+    if (window.requestIdleCallback)
+      requestIdleCallback(function () { ensureBakes(false); }, { timeout: 2000 });
+    else setTimeout(function () { ensureBakes(false); }, 1200);
     window.addEventListener("scroll", function onScrollBake() {
       if (window.scrollY > window.innerHeight * 0.45) {
         window.removeEventListener("scroll", onScrollBake);
@@ -622,6 +716,7 @@ window.Orra = window.Orra || {};
     }
     loadSilhouette(Orra.state ? Orra.state.get().colour : "clay");
     document.addEventListener("orra:variant", function (e) { loadSilhouette(e.detail.colour); });
+    yield;
 
     /* ---------- settled snow: heightfield piles ----------
        Per-column heights with angle-of-repose relaxation (Fearing's
@@ -657,6 +752,7 @@ window.Orra = window.Orra || {};
       function (x, t) { return Math.sin(Math.PI * (0.88 - t * 0.72)); },
       11, 0.6);
     var bottlePiles = [capPile, shPileL, shPileR];
+    yield;
     var pileLevel = 0; /* 0..1 accumulated depth, chases frost amount */
     function relaxPile(p, reposeScale) {
       var dx = (p.x1 - p.x0) / Math.max(1, p.cols - 1);
@@ -764,6 +860,7 @@ window.Orra = window.Orra || {};
         drips.push({ pts: pts, w: 2.1 + rnd() * 2.5, delay: rnd() * 0.38 });
       }
     })();
+    yield;
     function drawDrips(c, wet) {
       var i, s;
       /* pass 1: clear the frost channel where water ran */
@@ -832,6 +929,7 @@ window.Orra = window.Orra || {};
     var lastFrostKey = "";
     var frostTemp = document.createElement("canvas");
     frostTemp.width = FW; frostTemp.height = FH;
+    yield;
     function compositeFrostStage(c, idx, alpha) {
       var tc = frostTemp.getContext("2d");
       tc.globalCompositeOperation = "source-over";
@@ -929,7 +1027,7 @@ window.Orra = window.Orra || {};
     }
     /* volumetric steam puff: clustered noise blobs, denser core,
        ragged edge — two tints so it warms as the chapter turns hot */
-    function puffSprite(warm) {
+    function* puffSprite(warm) {
       var S = 160;
       var s = document.createElement("canvas"); s.width = s.height = S;
       var c = s.getContext("2d");
@@ -949,6 +1047,7 @@ window.Orra = window.Orra || {};
         g.addColorStop(1, "rgba(" + rgb + ",0)");
         c.fillStyle = g;
         c.beginPath(); c.arc(bx, by, br, 0, 6.283); c.fill();
+        if ((i & 15) === 15) yield;
       }
       /* denser heart so the puff has a body, not just haze */
       var hg = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.3);
@@ -966,12 +1065,13 @@ window.Orra = window.Orra || {};
       c.fillStyle = eg; c.fillRect(0, 0, S, S);
       return s;
     }
-    var sprFar = clumpSprite(1113, 48, 0.72, "226,239,255");
-    var sprMid = [clumpSprite(2123, 64, 0.30, "250,252,255"),
-                  clumpSprite(3137, 64, 0.38, "247,251,255"),
-                  clumpSprite(4159, 64, 0.26, "252,253,255")];
-    var sprNear = clumpSprite(5171, 128, 1.0, "240,248,255");
-    var puffCool = puffSprite(false), puffWarm = puffSprite(true);
+    var sprFar = clumpSprite(1113, 48, 0.72, "226,239,255"); yield;
+    var sprMid = [clumpSprite(2123, 64, 0.30, "250,252,255")]; yield;
+    sprMid.push(clumpSprite(3137, 64, 0.38, "247,251,255")); yield;
+    sprMid.push(clumpSprite(4159, 64, 0.26, "252,253,255")); yield;
+    var sprNear = clumpSprite(5171, 128, 1.0, "240,248,255"); yield;
+    var puffCool = yield* puffSprite(false); yield;
+    var puffWarm = yield* puffSprite(true); yield;
     var bubbles = [], puffs = [];
 
     /* ---------- falling snow: three depth layers, meander motion ----------
@@ -989,6 +1089,7 @@ window.Orra = window.Orra || {};
     canvas.parentNode.insertBefore(backCanvas, canvas);
     canvas.parentNode.insertBefore(frontCanvas, canvas.nextSibling);
     var bctx = backCanvas.getContext("2d"), fctx = frontCanvas.getContext("2d");
+    yield;
     function sizeSnowCanvases() {
       [backCanvas, frontCanvas].forEach(function (cv) {
         cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
@@ -1045,7 +1146,9 @@ window.Orra = window.Orra || {};
       });
     }
     buildFlakes();
+    yield;
     sizeSnowCanvases();
+    yield;
 
     /* bubble sprite: refractive rim, specular dot, faint body —
        pre-rendered once, drawn at three depth scales */
@@ -1075,6 +1178,7 @@ window.Orra = window.Orra || {};
       return s;
     }
     var bubbleSpr = bubbleSprite();
+    yield;
     /* caustic light network tile: periodic warped-sine ridges, so it
        tiles seamlessly at any scale on bottle + field (heat.css) */
     function* causticsGen() {
@@ -1082,8 +1186,9 @@ window.Orra = window.Orra || {};
       s.width = s.height = S;
       var c = s.getContext("2d");
       var img = c.createImageData(S, S), d = img.data;
+      yield;
       for (var y = 0; y < S; y++) {
-        if ((y & 15) === 0) yield;
+        if ((y & 7) === 0) yield;
         for (var x = 0; x < S; x++) {
           var px = x / S * 6.283, py = y / S * 6.283;
           var v = Math.sin(px * 3 + Math.sin(py * 2) * 1.6) +
@@ -1099,7 +1204,8 @@ window.Orra = window.Orra || {};
           d[idx + 3] = Math.round(a * 235);
         }
       }
-      c.putImageData(img, 0, 0);
+      yield* putBanded(c, img, S, S, 4);
+      yield; /* toDataURL encode is its own step, never stacked */
       document.documentElement.style.setProperty(
         "--caustics-url", "url(" + s.toDataURL("image/png") + ")");
     }
@@ -1120,6 +1226,7 @@ window.Orra = window.Orra || {};
       };
     }
     for (var i = 0; i < 84; i++) bubbles.push(newBubble(true));
+    yield;
 
     /* Cold-word settled snow: sample the real glyph tops once, then run
        a heightfield pile per letter run so snow sits only where the
@@ -1415,6 +1522,10 @@ window.Orra = window.Orra || {};
          runs on the way back up (heroCleaned) so layers hide. */
       var vh0 = window.visualViewport ? window.visualViewport.height : window.innerHeight;
       if (heroCleaned && amountsQuiet() && window.scrollY < vh0 * 0.55) {
+        /* back at the hero: chapter urgency ends here. The queue
+           keeps draining via idle/timeout slices (paused under a
+           hero pointer), so it can neither tax the drag nor stall. */
+        if (bakeUrgent) bakeUrgent = false;
         frame.last = t;
         return;
       }
@@ -1430,6 +1541,7 @@ window.Orra = window.Orra || {};
       /* deep in the chapters with bakes still queued (idle slices can
          starve when frames are long): finish them urgently */
       if (gate > 0.9 && bakeJobs.length && !bakeUrgent) ensureBakes(true);
+      else if (gate < 0.5 && bakeUrgent) bakeUrgent = false;
       var coldAmt = gate * growOf(coldSec, vh) * clamp01((w.cold || 0) * 2.4);
       var hotAmt = gate * presenceOf(hotSec, vh) * clamp01((w.hot || 0) * 2.6);
       var sealedAmt = gate * presenceOf(sealedSec, vh) * clamp01((w.sealed || 0) * 2.6);
@@ -1779,6 +1891,7 @@ window.Orra = window.Orra || {};
       }
       heroCleaned = amountsQuiet();
     }
+    yield;
     /* every weather layer starts out of the compositor */
     [canvas, backCanvas, frontCanvas, flare, rays, tint, sheen, haze,
      hazeAir, steamEl, frostCanvas, meltDrip].forEach(function (el) {
@@ -1791,29 +1904,51 @@ window.Orra = window.Orra || {};
       amounts: function () { return amounts; },
       bakes: function () {
         return { frost: frostReady, screen: sfReady, caustics: causticsDone,
-                 queued: bakeJobs.length, urgent: bakeUrgent };
+                 queued: bakeJobs.length, urgent: bakeUrgent,
+                 paused: bakePaused, slices: bakeSlices,
+                 maxSliceMs: Math.round(bakeMaxSliceMs * 10) / 10,
+                 maxStepMs: Math.round(bakeMaxStepMs * 10) / 10,
+                 initChunks: initChunks,
+                 initMaxChunkMs: Math.round(initMaxChunkMs * 10) / 10 };
       }
     };
   }
 
-  /* Init on true idle after DOMContentLoaded — NO timeout forcing
-     (pass 11): a forced init/bake landing mid-first-drag froze the
-     carousel. If the user scrolls toward the chapters before idle
-     arrives, init then; amounts are scroll-derived, so state is
-     correct the first frame it runs either way. */
-  var inited = false;
+  /* Chunked init (round 3B): initGen runs in budgeted chunks —
+     ~6ms back-to-back timer chunks at the hero, ~14ms once scrolling
+     toward the chapters — and pauses between chunks while a hero
+     pointer is down, so no chunk can freeze a drag and a drag
+     starting mid-init only ever waits out one small chunk.
+     Amounts are scroll-derived, so state is correct the first
+     frame the weather loop runs either way. */
+  var inited = false, initGenObj = null;
+  var initChunks = 0, initMaxChunkMs = 0;
   function initOnce() {
     if (inited) return;
-    if (pointerDown && window.scrollY < window.innerHeight * 0.4) {
-      /* never land on a hero drag; recheck shortly */
-      setTimeout(initOnce, 350);
-      return;
-    }
+    if (heroPointerDown) { setTimeout(initOnce, 250); return; }
     inited = true;
-    init();
+    initGenObj = initGen();
+    driveInit();
+  }
+  function driveInit() {
+    if (!initGenObj) return;
+    if (heroPointerDown) { setTimeout(driveInit, 150); return; }
+    var nearChapters = window.scrollY > window.innerHeight * 0.4;
+    var budget = nearChapters ? 14 : 6, t0 = performance.now(), step;
+    do {
+      step = initGenObj.next();
+    } while (!step.done && performance.now() - t0 < budget && !heroPointerDown);
+    initChunks++;
+    var chunkMs = performance.now() - t0;
+    if (chunkMs > initMaxChunkMs) initMaxChunkMs = chunkMs;
+    if (step.done) { initGenObj = null; return; }
+    /* back-to-back timer chunks: idle callbacks starve under the
+       page's own rAF loops, and a 6ms chunk that pauses under a
+       hero pointer needs no idle gate to stay drag-safe */
+    setTimeout(driveInit, 0);
   }
   function scheduleInit() {
-    if (window.requestIdleCallback) requestIdleCallback(initOnce);
+    if (window.requestIdleCallback) requestIdleCallback(initOnce, { timeout: 1500 });
     else setTimeout(initOnce, 1200);
     window.addEventListener("scroll", function onScrollInit() {
       if (window.scrollY > window.innerHeight * 0.4) {
