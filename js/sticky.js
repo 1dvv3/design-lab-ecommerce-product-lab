@@ -107,6 +107,8 @@ window.Orra = window.Orra || {};
     var animating = false;       /* rAF loop running */
     var programmatic = false;    /* scroll events are ours */
     var settling = false;        /* springing into a stage */
+    var touching = false;        /* finger down: native scroll owns the page */
+    var nativeScroll = false;    /* touch/keyboard momentum: target follows page */
     var lastInput = 0;           /* last wheel/touch/key scroll input */
     var lastScrollEvent = 0;
     var suppressSettleUntil = 0; /* anchor jumps etc. */
@@ -118,8 +120,20 @@ window.Orra = window.Orra || {};
       var dt = Math.min(100, t - (lastFrame || t)) / 1000;
       lastFrame = t;
       var now = performance.now();
+      /* native touch/keyboard scroll (incl. momentum): the page is
+         the truth, target follows it — NEVER scrollTo against a
+         finger. Pass 10 bug: this loop scrolled back to a stale
+         targetY during touch, fighting native scroll, firing
+         pointercancel and breaking the carousel drag on mobile. */
+      if (nativeScroll && !settling) {
+        targetY = window.scrollY;
+        if (touching || now - lastInput < 4700) {
+          requestAnimationFrame(frame);
+        } else { animating = false; lastFrame = 0; }
+        return;
+      }
       /* idle inside the catch radius -> spring into the stage */
-      if (!settling && !reduced.matches &&
+      if (!settling && !touching && !reduced.matches &&
           now - lastInput > 600 && now - lastScrollEvent > 110 &&
           now - lastInput < 4500 && now > suppressSettleUntil &&
           !overlayOpen()) {
@@ -162,13 +176,16 @@ window.Orra = window.Orra || {};
       clearTimeout(settleTimer);
       settleTimer = setTimeout(function trySettle() {
         var now = performance.now();
-        if (reduced.matches || overlayOpen()) return;
+        if (reduced.matches || overlayOpen() || touching) return;
         if (now - lastScrollEvent < 110 && now - lastInput < 4500) {
           settleTimer = setTimeout(trySettle, 150); return;  /* momentum still running */
         }
         if (now - lastInput < 4500 && now > suppressSettleUntil) {
+          targetY = window.scrollY; /* settle from where the finger left it */
           var near = nearestStage(targetY);
-          if (near.dist > 2 && near.dist < vh * 0.32) { settling = true; kick(); }
+          if (near.dist > 2 && near.dist < vh * 0.32) {
+            settling = true; nativeScroll = false; kick();
+          }
         }
       }, 650);
     }
@@ -192,7 +209,7 @@ window.Orra = window.Orra || {};
       if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
       e.preventDefault();
       lastInput = performance.now();
-      settling = false;
+      settling = false; nativeScroll = false; touching = false;
       var dy = e.deltaY;
       if (e.deltaMode === 1) dy *= 16;
       else if (e.deltaMode === 2) dy *= vh;
@@ -200,13 +217,27 @@ window.Orra = window.Orra || {};
       kick(); scheduleSettle();
     }, { passive: false });
 
-    /* touch + keyboard: native scroll, settle on release (frame loop) */
-    window.addEventListener("touchmove", function () {
-      lastInput = performance.now(); settling = false; kick(); scheduleSettle();
+    /* touch + keyboard: native scroll, settle on release. While a
+       finger is down (and through momentum) targetY follows the
+       page; the frame loop must not scrollTo against the user. */
+    window.addEventListener("touchstart", function () {
+      touching = true; nativeScroll = true; settling = false;
+      targetY = window.scrollY; lastInput = performance.now(); kick();
     }, { passive: true });
+    window.addEventListener("touchmove", function () {
+      touching = true; nativeScroll = true;
+      lastInput = performance.now(); settling = false; kick();
+    }, { passive: true });
+    function touchDone() {
+      touching = false; lastInput = performance.now();
+      targetY = window.scrollY; kick(); scheduleSettle();
+    }
+    window.addEventListener("touchend", touchDone, { passive: true });
+    window.addEventListener("touchcancel", touchDone, { passive: true });
     window.addEventListener("keydown", function (e) {
       if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", " ", "Home", "End"]
           .indexOf(e.key) !== -1) {
+        nativeScroll = true; targetY = window.scrollY;
         lastInput = performance.now(); settling = false; kick(); scheduleSettle();
       }
     });
@@ -217,7 +248,9 @@ window.Orra = window.Orra || {};
     });
     window.addEventListener("scroll", function () {
       if (!programmatic) lastScrollEvent = performance.now();
-      if (!programmatic && !animating) {
+      if (nativeScroll && !settling) {
+        targetY = window.scrollY; /* finger/momentum owns the page */
+      } else if (!programmatic && !animating) {
         /* scrollbar drag / find-in-page / anchor: sync, never fight */
         targetY = window.scrollY;
       } else if (!programmatic && animating &&

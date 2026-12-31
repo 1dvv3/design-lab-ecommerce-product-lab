@@ -265,7 +265,8 @@ window.Orra = window.Orra || {};
       document.body.classList.add("has-dragged");
       /* grabbing a moving carousel keeps its velocity */
       drag = {
-        id: e.pointerId, x: e.clientX, startX: e.clientX, startT: performance.now(),
+        id: e.pointerId, x: e.clientX, startX: e.clientX, startY: e.clientY,
+        startT: performance.now(), locked: null, /* null | 'x' horizontal owns */
         targetP: p,
         samples: [{ t: performance.now(), p: p }],
         velSamples: [{ t: performance.now(), p: p }],
@@ -289,6 +290,16 @@ window.Orra = window.Orra || {};
          following a buttonless mouse — that reads as "dragging
          without clicking" and swallows the next real drag */
       if (e.pointerType !== "touch" && e.buttons === 0) { endDrag(e, true); return; }
+      /* direction lock: vertical intent belongs to page scroll.
+         touch-action:pan-y normally makes the browser take it and
+         fire pointercancel; where it doesn't (some Safari paths),
+         release cleanly instead of fighting the scroll. */
+      if (e.pointerType === "touch" && !drag.locked) {
+        var adx = Math.abs(e.clientX - drag.startX);
+        var ady = Math.abs(e.clientY - drag.startY);
+        if (ady > 24 && ady > adx * 1.4) { endDrag(e, true); return; }
+        if (adx > 10 && adx >= ady) drag.locked = "x";
+      }
       var dx = e.clientX - drag.x;
       drag.x = e.clientX;
       drag.targetP -= dx / unit; /* drag left -> next colour swings in from the right */
@@ -340,7 +351,13 @@ window.Orra = window.Orra || {};
        pointer capture failed or the pointer left the window */
     window.addEventListener("pointerup", function (e) { endDrag(e, false); });
     window.addEventListener("pointercancel", function (e) { endDrag(e, true); });
-    surface.addEventListener("lostpointercapture", function (e) { endDrag(e, true); });
+    /* only OUR capture loss ends the drag: touch pointers have
+       implicit capture to the tapped card, and transferring it to
+       the surface fires lostpointercapture on the card, which
+       bubbles here — that must not cancel a just-started drag */
+    surface.addEventListener("lostpointercapture", function (e) {
+      if (e.target === surface) endDrag(e, true);
+    });
     window.addEventListener("blur", function () {
       if (drag) endDrag({ pointerId: drag.id, clientX: drag.x }, true);
     });

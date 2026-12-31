@@ -42,7 +42,7 @@ a{color:inherit}
   padding:0 4px;margin-left:4px;font-variant-numeric:tabular-nums}
 
 /* ---------- act 1 · ring ---------- */
-.act-ring{position:relative;min-height:100svh;background:transparent;
+.act-ring{position:relative;min-height:100svh;background:transparent;touch-action:pan-y;-webkit-touch-callout:none;
   display:grid;place-items:center;overflow:hidden;padding:64px 0 calc(var(--dock-h) + 44px)}
 .colourway-word{position:absolute;top:10svh;left:0;right:0;
   font-family:"Bebas Neue",sans-serif;font-size:clamp(170px,30vw,430px);line-height:.85;
@@ -54,7 +54,7 @@ a{color:inherit}
 .ring-wrap{position:relative;z-index:2;width:100%;transform-style:preserve-3d}
 .ring-stage{transform:rotateX(-4deg)}
 .ring{position:absolute;inset:0;transform-style:preserve-3d}
-.ring-card{position:absolute;left:50%;top:50%;width:var(--card-w);aspect-ratio:2/3;
+.ring-card{touch-action:pan-y;position:absolute;left:50%;top:50%;width:var(--card-w);aspect-ratio:2/3;
   margin-left:calc(var(--card-w)/-2);margin-top:calc(var(--card-w)*-.75);
   padding:0;text-align:left;background:var(--ink);overflow:hidden;
   backface-visibility:hidden;will-change:transform}
