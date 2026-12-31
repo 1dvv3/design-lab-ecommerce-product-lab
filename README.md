@@ -25,10 +25,15 @@ payment, reviews invented — stated once per transaction surface.
 
 ## Imagery
 
-Generated product photography in `assets/` (800×1200 WebP, 5–38 KB each):
-`bottle-clay`, `bottle-cold` (cobalt + condensation), `bottle-held` (sage in
-hand), `bottle-bone`, and `bottle-ink` derived from the clay shot by
-desaturation/darkening so the object stays identical across colourways.
+Cut-out product photography in `assets/` (`bottle-<colour>-cut.webp`,
+440×980 transparent WebP, 13–73 KB): the bottle only, no background, so it
+floats on the pigment fields and the giant colourway name reads behind it.
+Made by generating each colourway on a studio field (sage regenerated
+without the hand), removing the background with rembg (isnet-general-use,
+alpha matting), then normalising every colourway to one canvas, height and
+baseline so ring/stage crossfades never jump. The original field photos
+(`bottle-clay`, `bottle-cold`, `bottle-held`, `bottle-bone`, `bottle-ink`)
+remain as sources.
 
 ## Files
 
@@ -36,8 +41,7 @@ Static, relative paths, works on GitHub Pages and `file://`.
 `index.html` / `cart.html` / `checkout.html`, one `css/style.css`,
 JS modules under `js/` in load order data → state → cart → ring → stage →
 ui (integration: dock, overlays, line/total rendering, reviews, checkout
-steps). Chapter state photos are registered for every colourway in
-`window.ORRA_ASSETS` (cold = cobalt condensation, hot = clay, sealed =
-ink tipped, held = sage in hand), so the pinned bottle changes state —
-not identity — as fields crossfade behind it. Free only:
+steps). The pinned stage bottle is always the selected colourway's cut-out;
+chapters change its pose and the field behind it, never its identity.
+Free only:
 Google Fonts (Bebas Neue, Archivo, IBM Plex Mono — all OFL).

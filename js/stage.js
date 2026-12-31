@@ -160,10 +160,16 @@ window.Orra = window.Orra || {};
       /* ring folds back as it hands off */
       if (ringWrap) {
         var p = handoff;
-        ringWrap.style.transform = "rotateX(" + (-16 * p).toFixed(2) + "deg) " +
-          "scale(" + (1 - 0.16 * p).toFixed(4) + ") translateY(" + (-7 * p).toFixed(2) + "vh)";
-        ringWrap.style.opacity = (1 - smooth(p, 0.45, 1)).toFixed(3);
-        ringWrap.style.pointerEvents = p > 0.35 ? "none" : "";
+        if (p <= 0.001) {
+          ringWrap.style.transform = "";
+          ringWrap.style.opacity = "";
+          ringWrap.style.pointerEvents = "";
+        } else {
+          ringWrap.style.transform = "rotateX(" + (-16 * p).toFixed(2) + "deg) " +
+            "scale(" + (1 - 0.16 * p).toFixed(4) + ") translateY(" + (-7 * p).toFixed(2) + "vh)";
+          ringWrap.style.opacity = (1 - smooth(p, 0.45, 1)).toFixed(3);
+          ringWrap.style.pointerEvents = p > 0.35 ? "none" : "";
+        }
       }
 
       /* bottle: FLIP from front card into centre, then chapter pose */
@@ -228,6 +234,11 @@ window.Orra = window.Orra || {};
       swapImage(e.detail.colour, active && active !== "ring" ? active : null);
       if (handoff < 0.05) measureFlip();
       requestApply();
+    });
+    document.addEventListener("orra:ring-front", function (e) {
+      if (layers.ring && Orra.COLOURS[e.detail.colour]) {
+        layers.ring.style.background = Orra.COLOURS[e.detail.colour].stage;
+      }
     });
     document.addEventListener("orra:ring-settle", function () {
       if (handoff < 0.05) measureFlip();

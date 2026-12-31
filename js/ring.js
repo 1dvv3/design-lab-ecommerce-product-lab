@@ -111,7 +111,7 @@ window.Orra = window.Orra || {};
       if (cssZ > 0) radius = cssZ;
       else {
         var cw = cards[0].offsetWidth || 240;
-        radius = Math.round((cw / 2) / Math.tan(Math.PI / N) + 26);
+        radius = Math.round((cw / 2) / Math.tan(Math.PI / N) * 0.82);
       }
     }
     function frontIndex() {
@@ -137,7 +137,7 @@ window.Orra = window.Orra || {};
         card.style.transform = "rotateY(" + (i * step + cardBend).toFixed(3) + "deg) " +
           "translateZ(" + radius + "px) scale(" + scale.toFixed(4) + ")";
         card.style.zIndex = String(Math.round(cos * 100) + 100);
-        if (card._shade) card._shade.style.opacity = (0.58 * (1 - frontness)).toFixed(3);
+        card.style.opacity = (0.42 + 0.58 * Math.pow(frontness, 1.3)).toFixed(3);
         if (card._sheen) {
           /* light band sweeps as the card turns; strongest at oblique angles */
           var sheenO = Math.max(0, 1 - Math.abs(Math.abs(sin) - 0.64) * 2.4) * 0.5;
@@ -250,7 +250,15 @@ window.Orra = window.Orra || {};
 
     /* ---------- pointer: drag, throw, click-to-front ---------- */
     var drag = null;
-    stage.addEventListener("pointerdown", function (e) {
+    var surface = stage.closest("[data-act1]") || stage.parentElement || stage;
+    cards.forEach(function (card) {
+      var img = card.querySelector("img");
+      if (img) img.draggable = false;
+    });
+    surface.addEventListener("dragstart", function (e) { e.preventDefault(); });
+    surface.addEventListener("pointerdown", function (e) {
+      if (e.target.closest && e.target.closest("a,input,select,textarea")) return;
+      document.body.classList.add("has-dragged");
       if (e.button !== undefined && e.button !== 0) return;
       interacted = true;
       /* grabbing a moving ring keeps its velocity; samples re-seed from it */
@@ -267,10 +275,10 @@ window.Orra = window.Orra || {};
       };
       mode = "drag";
       stage.classList.add("is-moving", "is-dragging");
-      try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+      try { surface.setPointerCapture(e.pointerId); } catch (err) {}
       startLoop();
     });
-    stage.addEventListener("pointermove", function (e) {
+    surface.addEventListener("pointermove", function (e) {
       if (!drag || e.pointerId !== drag.id) return;
       var dx = e.clientX - drag.x;
       drag.x = e.clientX;
@@ -311,8 +319,8 @@ window.Orra = window.Orra || {};
         startLoop();
       }
     }
-    stage.addEventListener("pointerup", function (e) { endDrag(e, false); });
-    stage.addEventListener("pointercancel", function (e) { endDrag(e, true); });
+    surface.addEventListener("pointerup", function (e) { endDrag(e, false); });
+    surface.addEventListener("pointercancel", function (e) { endDrag(e, true); });
     stage.addEventListener("mouseenter", function () { hovered = true; });
     stage.addEventListener("mouseleave", function () { hovered = false; });
     stage.addEventListener("focusin", function () { focused = true; });

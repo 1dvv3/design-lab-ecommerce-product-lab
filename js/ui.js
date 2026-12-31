@@ -78,7 +78,10 @@
   /* ring preview: word follows the front card while it is still moving */
   document.addEventListener("orra:ring-front", function (e) {
     var word = $("#colourway-word"), c = Orra.COLOURS[e.detail.colour];
-    if (word && c) word.textContent = c.name.toUpperCase();
+    if (word && c) {
+      word.textContent = c.name.toUpperCase();
+      word.style.color = e.detail.colour === "bone" ? "var(--ink)" : "";
+    }
   });
 
   $$(".dock-colours .swatch").forEach(function (b) {
