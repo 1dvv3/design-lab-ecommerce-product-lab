@@ -647,3 +647,41 @@ body.handoff-on .ring-card.is-front{opacity:0!important}
 .stage-bottle{margin-top:0}
 @media (max-width:900px){.stage-bottle{height:52svh;margin-top:0}}
 @media (max-width:640px){.stage-bottle{height:45svh;margin-top:0}}
+
+/* ---------- pass 6: steam-off, pointer flare, microinteractions ----------
+   Daksh: stop felt rigid (ring.js spring), centre bottle bigger,
+   effects more realistic + microinteractions, ice steams off into
+   Hot, sunflare drifts subtly with the mouse. */
+:root{--fx:0px;--fy:0px;--steam-p:0}
+.bottle-tilt{position:absolute;inset:0;will-change:transform}
+/* meltwater sheen while the frost lets go */
+.wet-sheen{position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:
+    linear-gradient(102deg,transparent 30%,rgba(240,250,255,.34) 44%,rgba(240,250,255,.06) 56%,transparent 68%),
+    linear-gradient(to bottom,rgba(255,244,228,.16),transparent 46%);
+  mix-blend-mode:screen;
+  -webkit-mask-size:contain;mask-size:contain;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  -webkit-mask-position:center;mask-position:center}
+/* cap steam driven by heat + scroll speed (effects.js --steam-p) */
+.steam{opacity:var(--steam-p);transition:none}
+body[data-chapter="hot"] .steam{opacity:var(--steam-p)}
+/* sunflare: core follows the pointer a breath, ghosts counter-move,
+   anamorphic streak through the core */
+.sunflare{background:
+    radial-gradient(circle 340px at calc(82% + var(--fx)) calc(12% + var(--fy)),rgba(255,214,150,.85),rgba(255,160,80,.34) 42%,transparent 72%),
+    radial-gradient(circle 90px at calc(82% + var(--fx)) calc(12% + var(--fy)),rgba(255,244,220,.95),transparent 70%),
+    linear-gradient(to right,transparent calc(82% + var(--fx) - 34vw),rgba(255,226,180,.34) calc(82% + var(--fx)),transparent calc(82% + var(--fx) + 34vw)) 0 calc(12% + var(--fy)) / 100% 3px no-repeat,
+    radial-gradient(circle 46px at calc(68% - var(--fx) * .55) calc(30% - var(--fy) * .55),rgba(255,190,120,.28),transparent 70%),
+    radial-gradient(circle 26px at calc(58% - var(--fx) * .8) calc(44% - var(--fy) * .8),rgba(255,220,170,.22),transparent 70%),
+    radial-gradient(circle 64px at calc(44% - var(--fx) * 1.15) calc(62% - var(--fy) * 1.15),rgba(255,170,100,.16),transparent 70%),
+    radial-gradient(circle 120px at calc(82% + var(--fx)) calc(12% + var(--fy)),transparent 58%,rgba(255,196,140,.20) 66%,transparent 74%)}
+/* dock microinteractions: physical press, swatch lift already there */
+.size-btn{transition:background-color .25s var(--ease),color .25s var(--ease),transform .16s var(--ease)}
+.size-btn:active{transform:scale(.93)}
+.dock .add-btn{transition:background-color .25s var(--ease),transform .16s var(--ease)}
+.dock .add-btn:active{transform:scale(.95)}
+.top-link:active{transform:translateY(1px)}
+@media (prefers-reduced-motion:reduce){
+  .bottle-tilt{transform:none!important}
+}

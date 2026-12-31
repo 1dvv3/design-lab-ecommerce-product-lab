@@ -68,3 +68,14 @@ sunflare + the HOT word melts (SVG displacement + drip clone, scroll
 scrubbed both ways). Sealed = bottle submerged underwater (god rays,
 caustic tint, bubbles around it, none escaping the cap). Effects in
 js/effects.js; reduced motion gets static end states, no particles.
+
+Pass 6 (Daksh): carousel stop de-rigidified (spring k=52, zeta ~0.43,
+breathing overshoot + squash settle, lean/energy decay instead of
+snapping to zero); centre bottle scaled up (1.34, ~1.67x neighbours).
+Effects more realistic + microinteractions: layered frost with fern
+dendrites/sparkle, snow gusts + pointer swirl, bottle tilts toward
+pointer, cap steam answers scroll speed, melt heat-shimmer, bubble
+rim light. Cold->Hot: ice steams off — frost recedes, meltwater
+streaks, volumetric steam puffs, scroll-scrubbed and reversible.
+Sunflare drifts subtly with the pointer (ghosts counter-move,
+anamorphic streak); idle drift on touch.

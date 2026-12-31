@@ -29,9 +29,9 @@
 window.Orra = window.Orra || {};
 
 (function () {
-  var SPRING_K = 105, SPRING_C = 13.5;
+  var SPRING_K = 52, SPRING_C = 6.2; /* zeta ~0.43: long lazy ease-out, breathing overshoot */
   var INERTIA_MIN = 1.6;    /* cards/s: below this, release springs directly */
-  var SPRING_HANDOFF = 1.15; /* cards/s: inertia hands off to spring below this */
+  var SPRING_HANDOFF = 0.9; /* cards/s: inertia hands off to spring below this */
   var VEL_MAX = 7.5;         /* cards/s throw cap */
   function inertiaTau(v) { return 340 + Math.min(540, Math.abs(v) * 72); }
 
@@ -64,6 +64,7 @@ window.Orra = window.Orra || {};
     var mode = "idle";         /* idle | drag | inertia | spring | snap */
     var springTarget = 0, snapFrom = 0, snapTo = 0, snapStart = 0;
     var lean = 0;              /* smoothed velocity lean, deg */
+    var energy = 0;            /* smoothed |velocity| for scale pop */
     var front = -1, suppressState = false;
     var visible = true;
     var unit = 235, cardH = 479; /* px per card step, card height */
@@ -73,7 +74,7 @@ window.Orra = window.Orra || {};
       var w = stage.clientWidth || 900;
       var cw = cards[0].offsetWidth || 215;
       cardH = cards[0].offsetHeight || cw * 2.23;
-      unit = Math.min(cw * 1.1, Math.max(112, w * 0.34));
+      unit = Math.min(cw * 1.24, Math.max(120, w * 0.38));
     }
     function wrapIndex(i) { return ((i % N) + N) % N; }
     function frontIndex() { return wrapIndex(Math.round(p)); }
@@ -102,13 +103,17 @@ window.Orra = window.Orra || {};
         /* x: linear near centre, compressing toward the edges */
         var ax = ad <= 1 ? ad : 1 + (ad - 1) * 0.82;
         var x = Math.sign(d) * ax * unit;
-        var scale = 1.14 / (1 + 0.34 * Math.pow(ad, 1.25));
+        var scale = 1.34 / (1 + 0.52 * Math.pow(ad, 1.3));
         /* bases stay roughly on one shelf line as bottles shrink */
-        var y = (1.14 - scale) * cardH * 0.4 + 6 * Math.pow(ad, 1.5);
+        var y = (1.34 - scale) * cardH * 0.4 + 6 * Math.pow(ad, 1.5);
         var frontness = Math.max(0, 1 - ad / 2.2);
         var rot = Math.max(-6, Math.min(6, d * 1.4)) +
                   lean * (0.35 + 0.65 * frontness);
-        scale *= 1 + Math.min(0.045, Math.abs(velocity) * 0.007) * frontness;
+        scale *= 1 + Math.min(0.04, energy * 0.006) * frontness;
+        /* squash-and-stretch settle: the bottle compresses as the spring
+           overshoots past centre, then breathes back — no hard landing */
+        var disp = (mode === "spring") ? (springTarget - p) : 0;
+        var squash = Math.max(-0.032, Math.min(0.032, disp * 0.055)) * frontness;
         var blur = Math.min(18, 2.2 * Math.pow(ad, 1.6));
         blur = Math.round(blur * 4) / 4;
         var bright = Math.max(0.55, 1 - 0.13 * ad);
@@ -117,7 +122,8 @@ window.Orra = window.Orra || {};
 
         card.style.transform =
           "translate(-50%,-50%) translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) " +
-          "rotate(" + rot.toFixed(2) + "deg) scale(" + scale.toFixed(4) + ")";
+          "rotate(" + rot.toFixed(2) + "deg) scale(" + (scale * (1 - squash * 0.6)).toFixed(4) +
+          "," + (scale * (1 + squash)).toFixed(4) + ")";
         card.style.filter =
           "blur(" + blur + "px) brightness(" + bright.toFixed(3) + ") " +
           "saturate(" + sat.toFixed(3) + ") " +
@@ -147,10 +153,11 @@ window.Orra = window.Orra || {};
     }
 
     function settle() {
-      mode = "idle"; velocity = 0; lean = 0;
+      mode = "idle"; velocity = 0; /* lean/energy decay lazily in the idle loop */
       p = wrapIndex(Math.round(p)); /* keep p bounded across wraps */
       stage.classList.remove("is-moving");
       render();
+      if (Math.abs(lean) > 0.01 || energy > 0.01) startLoop();
       var card = cards[front];
       var detail = { index: front, colour: card.dataset.colour, size: card.dataset.size };
       if (live && Orra.COLOURS) {
@@ -189,7 +196,7 @@ window.Orra = window.Orra || {};
         /* p chases the pointer target: weight + rubber-band feel.
            Velocity is measured off p itself, so a flick throws the
            track's real motion, not the pointer's. */
-        var chase = reduced.matches ? 1 : 1 - Math.exp(-dt / 52);
+        var chase = reduced.matches ? 1 : 1 - Math.exp(-dt / 64);
         p += (drag.targetP - p) * chase;
         var now = performance.now();
         drag.samples.push({ t: now, p: p });
@@ -212,7 +219,7 @@ window.Orra = window.Orra || {};
           p += velocity * h;
           remaining -= h * 1000;
         }
-        if (Math.abs(p - springTarget) < 0.02 && Math.abs(velocity) < 0.35) {
+        if (Math.abs(p - springTarget) < 0.0035 && Math.abs(velocity) < 0.05) {
           p = springTarget;
           settle();
           return;
@@ -226,12 +233,13 @@ window.Orra = window.Orra || {};
 
       /* velocity lean, smoothed so bottles swing rather than jitter */
       var leanTarget = reduced.matches ? 0 :
-        Math.max(-10, Math.min(10, -velocity * 2.7));
-      lean += (leanTarget - lean) * Math.min(1, dt / 70);
+        Math.max(-9, Math.min(9, -velocity * 2.4));
+      lean += (leanTarget - lean) * Math.min(1, dt / 125);
+      energy += (Math.abs(velocity) - energy) * Math.min(1, dt / 110);
       render();
       if (mode !== "idle") startLoop();
-      else if (Math.abs(lean) > 0.01) startLoop();
-      else { lean = 0; render(); }
+      else if (Math.abs(lean) > 0.008 || energy > 0.008) startLoop();
+      else { lean = 0; energy = 0; render(); }
     }
     function startLoop() {
       if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(frame); }
