@@ -56,3 +56,15 @@ imagery is generated photography; the parametric SVG survives only as
 the fly-to-cart fallback, and SVG marks are the favicon.
 Copy: numbers inside sentences, buttons name action + object, negatives stay
 visible (dented review, squeaky cap, tall litre).
+
+Pass 5 (Daksh feedback): buy dock is now a slim dark-glass pill (backdrop
+blur, quiet type, no banner plate). Carousel physics: drag-lag weight,
+pointer-velocity throws, velocity-scaled inertia — hard flick spins
+through colourways, slow drag moves one. One bottle: stage bottle takes
+over at the front card's exact rect and the card hides that frame; no
+duplicate. Cold = winter arriving (procedural frost masked to the
+cut-out silhouette, snowfall settling on cap/shoulders/COLD word). Hot =
+sunflare + the HOT word melts (SVG displacement + drip clone, scroll
+scrubbed both ways). Sealed = bottle submerged underwater (god rays,
+caustic tint, bubbles around it, none escaping the cap). Effects in
+js/effects.js; reduced motion gets static end states, no particles.

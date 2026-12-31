@@ -41,7 +41,7 @@ Orra.CHAPTERS = [
   { id: "ring",   field: null },              /* field = selected colourway stage colour */
   { id: "cold",   field: "#162a5c" },
   { id: "hot",    field: "#8f3e1c" },
-  { id: "sealed", field: "#1b1b1f" },
+  { id: "sealed", field: "#0a2f47" },  /* deep water: bottle submerged, pass 5 */
   { id: "held",   field: "#46543f" }
 ];
 

@@ -84,21 +84,38 @@
   <p class="sr-only" role="status" id="ring-live" data-ring-live>Clay, 750 ml selected.</p>
 </section>
 
-<!-- ACTS 2-5 · CHAPTERS. Fixed pigment fields crossfade behind; the sticky
-     stage bottle (selected colourway, two crossfading photos) never leaves. -->
+<!-- ACTS 2-5 · CHAPTERS. Fixed pigment fields crossfade behind; the hero's
+     centre bottle hands off into the pinned stage bottle (same bottle, no
+     duplicate) and never leaves while chapters pass. -->
 <div data-stage aria-hidden="true">
   <div class="stage-bottle" data-stage-bottle>
-    <img class="stage-img" data-stage-img-a src="./assets/bottle-clay-cut.webp" alt="" width="440" height="980" style="opacity:1">
-    <img class="stage-img" data-stage-img-b src="./assets/bottle-cobalt-cut.webp" alt="" width="440" height="980" style="opacity:0">
+    <div class="bottle-inner">
+      <img class="stage-img" data-stage-img-a src="./assets/bottle-clay-cut.webp" alt="" width="440" height="980" style="opacity:1">
+      <img class="stage-img" data-stage-img-b src="./assets/bottle-cobalt-cut.webp" alt="" width="440" height="980" style="opacity:0">
+      <canvas class="frost-canvas" data-frost width="440" height="980" aria-hidden="true"></canvas>
+      <div class="water-tint" data-water-tint aria-hidden="true"></div>
+      <span class="steam" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
     <span class="stage-shadow" aria-hidden="true"></span>
-    <span class="steam" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="grip-note" aria-hidden="true">grip ring, at the balance point</span>
   </div>
 </div>
+<!-- chapter weather: snow / bubbles canvas, sunflare, underwater rays -->
+<canvas id="weather" aria-hidden="true"></canvas>
+<div class="sunflare" aria-hidden="true"></div>
+<div class="water-rays" aria-hidden="true"></div>
+<svg class="svg-defs" aria-hidden="true" focusable="false">
+  <defs>
+    <filter id="melt-filter" x="-20%" y="-20%" width="140%" height="180%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.011 0.0022" numOctaves="2" seed="7" result="n"/>
+      <feDisplacementMap id="melt-disp" in="SourceGraphic" in2="n" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+</svg>
 <div class="chapters" id="chapters">
 
   <section class="chapter ch-cold" id="cold" data-chapter="cold" aria-labelledby="cold-word">
-    <h2 class="chapter-word" id="cold-word">Cold</h2>
+    <h2 class="chapter-word" id="cold-word">Cold<span class="snow-word" aria-hidden="true">Cold</span></h2>
     <div class="chapter-copy">
       <p class="chapter-fact"><span class="fact-num">24 hrs</span> Ice in at 7am, still rattling at 4pm. A 4&nbsp;mm vacuum gap of nothing does the work.</p>
       <blockquote><p>“At knock-off there was still a rattle of ice in it.”</p>
@@ -107,7 +124,7 @@
   </section>
 
   <section class="chapter ch-hot" id="hot" data-chapter="hot" aria-labelledby="hot-word">
-    <h2 class="chapter-word" id="hot-word">Hot</h2>
+    <h2 class="chapter-word" id="hot-word"><span class="melt-main">Hot</span><span class="melt-drip" aria-hidden="true">Hot</span></h2>
     <div class="chapter-copy">
       <p class="chapter-fact"><span class="fact-num">12 hrs</span> Tea poured at the trailhead is still too hot at the first lookout. The cap is insulated too; most heat leaves through the lid.</p>
       <blockquote><p>“Keeps tea hot through a two hour ride.”</p>
@@ -446,6 +463,7 @@
 <script src="./js/cart.js"></script>
 <script src="./js/ring.js"></script>
 <script src="./js/stage.js"></script>
+<script src="./js/effects.js"></script>
 <script src="./js/ui.js"></script>
 </body>
 </html>

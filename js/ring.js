@@ -16,20 +16,24 @@
    Listens to orra:variant (dock/sheet) and springs to the matching card.
 
    Mechanics: position p in card units, continuous, wraps mod 10.
-   Drag maps px -> cards 1:1 with the track spacing; release keeps
-   velocity, inertia decays (tau 280ms), then a spring (k=120, c=16,
-   zeta ~0.73) snaps to the nearest card with one soft overshoot —
-   that overshoot plus a velocity lean is the "swing". Per-card style
+   Drag maps px -> cards 1:1 with the track spacing but p chases the
+   pointer target through a short lag spring, so the track has weight.
+   Release keeps velocity; inertia time constant scales with throw
+   speed (a hard flick travels through several colourways, a slow
+   drag moves one), then a spring (k=105, c=13.5, zeta ~0.66) snaps
+   to the nearest card with a visible overshoot — overshoot plus a
+   velocity lean about a high pivot is the "swing". Per-card style
    is a pure function of signed offset d from centre: x compresses
    toward the edges, scale/blur/brightness/saturation/opacity fall
-   off with |d|. Transform/filter/opacity only. */
+   off with |d|. Transform/filter/opacity only. (Pass 5 physics.) */
 window.Orra = window.Orra || {};
 
 (function () {
-  var TAU = 280;             /* inertia friction time constant, ms */
-  var SPRING_K = 120, SPRING_C = 16;
-  var INERTIA_MIN = 0.45;    /* cards/s: below this, release springs directly */
-  var SPRING_HANDOFF = 0.55; /* cards/s: inertia hands off to spring below this */
+  var SPRING_K = 105, SPRING_C = 13.5;
+  var INERTIA_MIN = 1.6;    /* cards/s: below this, release springs directly */
+  var SPRING_HANDOFF = 1.15; /* cards/s: inertia hands off to spring below this */
+  var VEL_MAX = 7.5;         /* cards/s throw cap */
+  function inertiaTau(v) { return 340 + Math.min(540, Math.abs(v) * 72); }
 
   function init() {
     var stage = document.querySelector("[data-ring]");
@@ -104,6 +108,7 @@ window.Orra = window.Orra || {};
         var frontness = Math.max(0, 1 - ad / 2.2);
         var rot = Math.max(-6, Math.min(6, d * 1.4)) +
                   lean * (0.35 + 0.65 * frontness);
+        scale *= 1 + Math.min(0.045, Math.abs(velocity) * 0.007) * frontness;
         var blur = Math.min(18, 2.2 * Math.pow(ad, 1.6));
         blur = Math.round(blur * 4) / 4;
         var bright = Math.max(0.55, 1 - 0.13 * ad);
@@ -176,15 +181,26 @@ window.Orra = window.Orra || {};
 
     function frame(t) {
       raf = 0;
-      var dt = Math.min(100, t - lastT || 16.7);
+      var dt = Math.min(250, t - lastT || 16.7);
       lastT = t;
       if (!visible || document.hidden) return; /* IO/visibility restarts us */
 
-      if (mode === "inertia") {
-        velocity *= Math.exp(-dt / TAU);
+      if (mode === "drag" && drag) {
+        /* p chases the pointer target: weight + rubber-band feel.
+           Velocity is measured off p itself, so a flick throws the
+           track's real motion, not the pointer's. */
+        var chase = reduced.matches ? 1 : 1 - Math.exp(-dt / 52);
+        p += (drag.targetP - p) * chase;
+        var now = performance.now();
+        drag.samples.push({ t: now, p: p });
+        while (drag.samples.length > 2 && now - drag.samples[0].t > 90) drag.samples.shift();
+        var s0 = drag.samples[0];
+        velocity = now > s0.t ? (p - s0.p) / (now - s0.t) * 1000 : 0;
+      } else if (mode === "inertia") {
+        velocity *= Math.exp(-dt / inertiaTau(velocity));
         p += velocity * dt / 1000;
         if (Math.abs(velocity) < SPRING_HANDOFF) {
-          springTarget = Math.round(p);
+          springTarget = Math.round(p + velocity * 0.12);
           mode = "spring";
         }
       } else if (mode === "spring") {
@@ -210,10 +226,10 @@ window.Orra = window.Orra || {};
 
       /* velocity lean, smoothed so bottles swing rather than jitter */
       var leanTarget = reduced.matches ? 0 :
-        Math.max(-6, Math.min(6, -velocity * 1.9));
-      lean += (leanTarget - lean) * Math.min(1, dt / 80);
+        Math.max(-10, Math.min(10, -velocity * 2.7));
+      lean += (leanTarget - lean) * Math.min(1, dt / 70);
       render();
-      if (mode !== "idle" && mode !== "drag") startLoop();
+      if (mode !== "idle") startLoop();
       else if (Math.abs(lean) > 0.01) startLoop();
       else { lean = 0; render(); }
     }
@@ -232,7 +248,9 @@ window.Orra = window.Orra || {};
       /* grabbing a moving carousel keeps its velocity */
       drag = {
         id: e.pointerId, x: e.clientX, startX: e.clientX, startT: performance.now(),
+        targetP: p,
         samples: [{ t: performance.now(), p: p }],
+        velSamples: [{ t: performance.now(), p: p }],
         card: (function (el) {
           while (el && el !== stage) {
             if (el.hasAttribute && el.hasAttribute("data-ring-card")) return el;
@@ -250,22 +268,18 @@ window.Orra = window.Orra || {};
       if (!drag || e.pointerId !== drag.id) return;
       var dx = e.clientX - drag.x;
       drag.x = e.clientX;
-      p -= dx / unit; /* drag left -> next colour swings in from the right */
+      drag.targetP -= dx / unit; /* drag left -> next colour swings in from the right */
       var now = performance.now();
-      drag.samples.push({ t: now, p: p });
-      while (drag.samples.length > 2 && now - drag.samples[0].t > 100) drag.samples.shift();
-      var s0 = drag.samples[0];
-      velocity = now > s0.t ? (p - s0.p) / (now - s0.t) * 1000 : 0;
-      var leanTarget = reduced.matches ? 0 :
-        Math.max(-6, Math.min(6, -velocity * 1.9));
-      lean += (leanTarget - lean) * 0.35;
-      render();
+      drag.velSamples.push({ t: now, p: drag.targetP });
+      while (drag.velSamples.length > 2 && now - drag.velSamples[0].t > 170) drag.velSamples.shift();
+      startLoop();
     });
     function endDrag(e, cancelled) {
       if (!drag || e.pointerId !== drag.id) return;
       var travel = Math.abs(e.clientX - drag.startX);
       var duration = performance.now() - drag.startT;
       var clickedCard = drag.card;
+      var dragVelSamples = drag.velSamples;
       drag = null;
       stage.classList.remove("is-dragging");
 
@@ -280,10 +294,19 @@ window.Orra = window.Orra || {};
         }
         if (idx >= 0) { goToIndex(idx); return; }
       }
+      /* throw velocity: the pointer's own speed counts, not just the
+         lagging track's — a hard flick must travel */
+      if (dragVelSamples && dragVelSamples.length > 1) {
+        var v0 = dragVelSamples[0], v1 = dragVelSamples[dragVelSamples.length - 1];
+        if (v1.t > v0.t) {
+          var pointerVel = (v1.p - v0.p) / (v1.t - v0.t) * 1000 * 1.15;
+          if (Math.abs(pointerVel) > Math.abs(velocity)) velocity = pointerVel;
+        }
+      }
       if (cancelled || reduced.matches || Math.abs(velocity) < INERTIA_MIN) {
         springTo(Math.round(p), !reduced.matches);
       } else {
-        velocity = Math.max(-3.4, Math.min(3.4, velocity));
+        velocity = Math.max(-VEL_MAX, Math.min(VEL_MAX, velocity));
         mode = "inertia";
         stage.classList.add("is-moving");
         startLoop();

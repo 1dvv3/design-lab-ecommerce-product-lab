@@ -36,11 +36,11 @@ window.Orra = window.Orra || {};
 
 (function () {
   var POSES = {
-    ring:   { rotate: 0,   scale: 1,    y: 0 },
-    cold:   { rotate: 0,   scale: 1,    y: 0 },
-    hot:    { rotate: 0,   scale: 1.02, y: -10 },
-    sealed: { rotate: -70, scale: 0.92, y: 14 },
-    held:   { rotate: 0,   scale: 1.07, y: 0 }
+    ring:   { rotate: 0, scale: 1,    y: 0 },
+    cold:   { rotate: 0, scale: 1,    y: 0 },
+    hot:    { rotate: 0, scale: 1.02, y: -10 },
+    sealed: { rotate: 0, scale: 0.98, y: 8 },  /* upright, submerged (pass 5) */
+    held:   { rotate: 0, scale: 1.07, y: 0 }
   };
   var LAYER_FOR = { condensation: "cold", frost: "cold", steam: "hot", grip: "held" };
 
@@ -88,16 +88,26 @@ window.Orra = window.Orra || {};
     }
 
     var active = null, weights = {}, handoff = 0;
+    /* One bottle (pass 5): the stage bottle takes over at the front
+       card's exact rect the first frame the hero scrolls, and the card
+       hides that same frame (body.handoff-on) — no second bottle ever
+       fades in beside the first. flip = that takeover transform,
+       measured live while handoff < 1. */
     var flip = { dx: 0, dy: 0, scale: 0.72 };
     function measureFlip() {
       var card = document.querySelector("[data-ring-card].is-front") ||
                  document.querySelector("[data-ring-card]");
-      if (!card || !stage) return;
-      var cr = card.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-      flip.dx = (cr.left + cr.width / 2) - (sr.left + sr.width / 2);
-      flip.dy = (cr.top + cr.height / 2) - (sr.top + sr.height / 2);
+      if (!card) return;
+      var img = card.querySelector("img") || card;
+      var r = img.getBoundingClientRect();
+      var vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      var stageTop = parseFloat(getComputedStyle(document.documentElement)
+        .getPropertyValue("--stage-top")) || 50;
+      var cy = vh * stageTop / 100;
+      flip.dx = (r.left + r.width / 2) - window.innerWidth / 2;
+      flip.dy = (r.top + r.height / 2) - cy;
       var bh = bottle.offsetHeight || 480;
-      flip.scale = Math.max(0.4, Math.min(1, (cr.height || 320) / bh));
+      flip.scale = Math.max(0.3, Math.min(1.2, r.height / bh));
     }
 
     function clamp01(n) { return Math.max(0, Math.min(1, n)); }
@@ -140,13 +150,18 @@ window.Orra = window.Orra || {};
       } else handoff = 1;
 
       if (reduced.matches) {
-        /* finished states, discretely; no transforms theatre */
+        /* finished states, discretely; still one bottle — the front
+           card hides whenever the stage bottle is the one showing */
         Object.keys(layers).forEach(function (id) {
           layers[id].style.opacity = id === active ? "1" : "0";
         });
-        bottle.style.opacity = active === "ring" ? "0" : "1";
+        var showStage = active !== "ring";
+        document.body.classList.toggle("handoff-on", showStage);
+        document.body.classList.toggle("chapters-live", showStage);
+        bottle.style.opacity = showStage ? "1" : "0";
         var pose = POSES[active] || POSES.cold;
-        bottle.style.transform = "rotate(" + pose.rotate + "deg) scale(" + pose.scale + ")";
+        bottle.style.transform = "translate(-50%,-50%) translateY(" + pose.y + "px) " +
+          "rotate(" + pose.rotate + "deg) scale(" + pose.scale + ")";
         if (ringWrap) { ringWrap.style.transform = ""; ringWrap.style.opacity = ""; }
         applyStateLayers(true);
         return;
@@ -157,22 +172,28 @@ window.Orra = window.Orra || {};
         layers[id].style.opacity = (weights[id] || 0).toFixed(3);
       });
 
-      /* ring folds back as it hands off */
+      /* hero furniture scrolls away and fades; the front card itself
+         is hidden by body.handoff-on because the stage bottle IS it */
+      var handedOff = handoff > 0.001;
+      document.body.classList.toggle("handoff-on", handedOff);
+      document.body.classList.toggle("chapters-live", handoff >= 0.999);
       if (ringWrap) {
-        var p = handoff;
-        if (p <= 0.001) {
-          ringWrap.style.transform = "";
-          ringWrap.style.opacity = "";
-          ringWrap.style.pointerEvents = "";
-        } else {
-          ringWrap.style.transform = "rotateX(" + (-16 * p).toFixed(2) + "deg) " +
-            "scale(" + (1 - 0.16 * p).toFixed(4) + ") translateY(" + (-7 * p).toFixed(2) + "vh)";
-          ringWrap.style.opacity = (1 - smooth(p, 0.45, 1)).toFixed(3);
-          ringWrap.style.pointerEvents = p > 0.35 ? "none" : "";
-        }
+        ringWrap.style.transform = "";
+        ringWrap.style.opacity = handedOff
+          ? (1 - smooth(handoff, 0.04, 0.55)).toFixed(3) : "";
+        ringWrap.style.pointerEvents = handoff > 0.1 ? "none" : "";
       }
+      var word = document.getElementById("colourway-word");
+      if (word) word.style.opacity = handedOff
+        ? (1 - smooth(handoff, 0, 0.4)).toFixed(3) : "";
+      var hint = document.getElementById("ring-hint");
+      if (hint) hint.style.opacity = handedOff
+        ? String(0.45 * (1 - smooth(handoff, 0, 0.25))) : "";
 
-      /* bottle: FLIP from front card into centre, then chapter pose */
+      /* bottle: exact takeover at the front card, then chapter pose.
+         flip is measured at rest (handoff ~0) and frozen — measuring
+         live would drag the bottle up with the scrolling hero. */
+      if (handoff < 0.02) measureFlip();
       var poseMix = { rotate: 0, scale: 0, y: 0 };
       Object.keys(weights).forEach(function (id) {
         var pose = POSES[id] || POSES.cold, w = weights[id];
@@ -184,9 +205,11 @@ window.Orra = window.Orra || {};
       var hp = smooth(handoff, 0, 1);
       var dx = flip.dx * (1 - hp), dy = flip.dy * (1 - hp) + poseMix.y * hp;
       var scale = (flip.scale + (poseMix.scale - flip.scale) * hp);
-      bottle.style.transform = "translate(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px) " +
+      bottle.style.transform = "translate(-50%,-50%) translate(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px) " +
         "rotate(" + (poseMix.rotate * hp).toFixed(2) + "deg) scale(" + scale.toFixed(4) + ")";
-      bottle.style.opacity = smooth(handoff, 0.02, 0.3).toFixed(3);
+      bottle.style.opacity = handedOff ? "1" : "0";
+      var shadow = bottle.querySelector(".stage-shadow");
+      if (shadow) shadow.style.opacity = (0.25 + 0.75 * hp).toFixed(3);
       applyStateLayers(false);
     }
 
