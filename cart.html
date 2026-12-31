@@ -27,20 +27,25 @@
   <div class="page-grid">
     <section aria-label="Cart items">
       <div id="cart-lines"><p>Nothing in here yet. <a href="./index.html#ring-act">Throw the ring</a> and pick a colour.</p></div>
+      <div class="cart-notes" data-hide-when-empty>
+        <p><b>Delivery.</b> Standard is free over $90 after discounts, otherwise $9, and lands in 3 to 5 business days. Express is $16.</p>
+        <p><b>Returns.</b> 60 days to change your mind, four days in practice according to Ruth B. Five-year warranty on the seal and the vacuum.</p>
+        <p><b>Honest limits.</b> It dents on concrete from ute-tray height. The litre only just fits some bike cages — measure yours.</p>
+      </div>
     </section>
     <aside aria-label="Order summary">
-      <div class="ship-meter" style="padding:0 0 18px">
+      <div class="ship-meter" style="padding:0 0 18px" data-hide-when-empty>
         <p><b id="ship-remaining">$90</b> <span id="ship-remaining-label">from free delivery</span></p>
         <div class="ship-bar" role="progressbar" aria-label="Progress to free delivery" aria-valuemin="0" aria-valuemax="90" aria-valuenow="0" id="ship-bar"><i id="ship-bar-fill"></i></div>
       </div>
       <div id="cart-summary"></div>
-      <form class="promo" id="promo-form">
+      <form class="promo" id="promo-form" data-hide-when-empty>
         <label class="sr-only" for="promo-input">Promo code</label>
         <input id="promo-input" placeholder="Promo code — try ORRA10" autocomplete="off">
         <button type="submit" class="text-btn" id="promo-apply">Apply</button>
       </form>
-      <p class="promo-msg" id="promo-msg" role="status"></p>
-      <p style="margin-top:20px"><a class="add-btn add-btn-block" id="cart-checkout-btn" href="./checkout.html">Go to checkout</a></p>
+      <p class="promo-msg" id="promo-msg" role="status" data-hide-when-empty></p>
+      <p style="margin-top:20px" id="cart-checkout-wrap" data-hide-when-empty><a class="add-btn add-btn-block" id="cart-checkout-btn" href="./checkout.html">Go to checkout</a></p>
       <p style="margin-top:14px"><a class="text-btn" href="./index.html#ring-act">Keep shopping</a></p>
       <p style="margin-top:18px;font-size:15px">4.1 from 12 reviews. The 2-star one dented his on concrete; it still seals.</p>
     </aside>
@@ -57,9 +62,13 @@
   <div class="drawer-head"><h2 id="drawer-title">Your cart</h2>
   <button type="button" class="icon-btn" id="drawer-close" data-drawer-close aria-label="Close cart">✕</button></div>
   <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-notes" data-hide-when-empty>
+    <p><b>Delivery.</b> Free standard over $90 after discounts, otherwise $9. Express $16.</p>
+    <p><b>Returns.</b> 60 days, no fuss. Five-year warranty on the seal and the vacuum.</p>
+  </div>
   <div class="drawer-foot" id="drawer-foot">
     <div id="drawer-summary"></div>
-    <a class="add-btn add-btn-block" href="./checkout.html" id="drawer-checkout">Go to checkout</a>
+    <a class="add-btn add-btn-block" href="./checkout.html" id="drawer-checkout" data-hide-when-empty>Go to checkout</a>
   </div>
 </aside>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -74,7 +74,7 @@ window.Orra = window.Orra || {};
       var w = stage.clientWidth || 900;
       var cw = cards[0].offsetWidth || 215;
       cardH = cards[0].offsetHeight || cw * 2.23;
-      unit = Math.min(cw * 1.24, Math.max(120, w * 0.38));
+      unit = Math.min(cw * 1.18, Math.max(120, w * 0.36));
     }
     function wrapIndex(i) { return ((i % N) + N) % N; }
     function frontIndex() { return wrapIndex(Math.round(p)); }
@@ -103,9 +103,11 @@ window.Orra = window.Orra || {};
         /* x: linear near centre, compressing toward the edges */
         var ax = ad <= 1 ? ad : 1 + (ad - 1) * 0.82;
         var x = Math.sign(d) * ax * unit;
-        var scale = 1.34 / (1 + 0.52 * Math.pow(ad, 1.3));
-        /* bases stay roughly on one shelf line as bottles shrink */
-        var y = (1.34 - scale) * cardH * 0.4 + 6 * Math.pow(ad, 1.5);
+        var scale = 1.24 / (1 + 0.52 * Math.pow(ad, 1.3));
+        /* one shelf line: every base lands on the front bottle's base
+           line (0.9 factor = the 50% 10% swing pivot), rising a breath
+           with distance for perspective */
+        var y = 0.9 * (1.24 - scale) * cardH - 9 * Math.pow(ad, 1.2);
         var frontness = Math.max(0, 1 - ad / 2.2);
         var rot = Math.max(-6, Math.min(6, d * 1.4)) +
                   lean * (0.35 + 0.65 * frontness);
@@ -159,14 +161,17 @@ window.Orra = window.Orra || {};
       render();
       if (Math.abs(lean) > 0.01 || energy > 0.01) startLoop();
       var card = cards[front];
-      var detail = { index: front, colour: card.dataset.colour, size: card.dataset.size };
+      /* centre card owns the colour; the dock owns the size. Settling
+         never silently changes size/price (ui.js adjusts + explains
+         only when the size is out of stock in the new colour). */
+      if (Orra.state) Orra.state.set({ colour: card.dataset.colour }, "ring");
+      var cur = Orra.state ? Orra.state.get()
+        : { colour: card.dataset.colour, size: card.dataset.size };
+      var detail = { index: front, colour: cur.colour, size: cur.size };
       if (live && Orra.COLOURS) {
         var c = Orra.COLOURS[detail.colour], s = Orra.SIZES[detail.size];
         live.textContent = c.name + ", " + s.label + ", " + Orra.money(s.price) + ". " +
           Orra.state.stock(detail.colour, detail.size).text;
-      }
-      if (!suppressState && Orra.state) {
-        Orra.state.set({ colour: detail.colour, size: detail.size }, "ring");
       }
       suppressState = false;
       document.dispatchEvent(new CustomEvent("orra:ring-settle", { detail: detail }));
@@ -294,10 +299,9 @@ window.Orra = window.Orra || {};
       if (!cancelled && travel < 7 && duration < 500 && clickedCard) {
         var idx = cards.indexOf(clickedCard);
         if (idx === front && Math.abs(p - Math.round(p)) < 0.02) {
+          /* tapping the centre bottle does nothing surprising; the
+             contact sheet lives behind the Colours header button */
           mode = "idle"; stage.classList.remove("is-moving"); velocity = 0; lean = 0; render();
-          document.dispatchEvent(new CustomEvent("orra:ring-activate", {
-            detail: { index: idx, colour: clickedCard.dataset.colour, size: clickedCard.dataset.size }
-          }));
           return;
         }
         if (idx >= 0) { goToIndex(idx); return; }

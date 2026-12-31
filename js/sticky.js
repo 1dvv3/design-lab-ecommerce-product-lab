@@ -17,27 +17,75 @@ window.Orra = window.Orra || {};
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     var vh = window.innerHeight;
     var stages = [];
+    /* document-space top via offset chain: entrance transforms and
+       clip-paths never pollute the measurement */
+    function docTop(el) {
+      var y = 0;
+      while (el) { y += el.offsetTop || 0; el = el.offsetParent; }
+      return y;
+    }
     function computeStages() {
       vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      /* safe area between the fixed header and the fixed dock,
+         measured live so every viewport composes */
+      var header = document.querySelector(".topbar");
+      var dock = document.getElementById("dock");
+      var safeTop = (header ? header.getBoundingClientRect().height : 66) + 16;
+      var safeBottom = (dock ? dock.getBoundingClientRect().top : vh - 80) - 16;
+      var maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      /* solve a stop: content top below header AND content bottom
+         above dock; prefer the composition centre, clamp into the
+         feasible interval (midpoint if it cannot fully fit) */
+      function solve(top, bottom, preferred) {
+        var low = bottom - safeBottom, high = top - safeTop;
+        var y = low <= high ? Math.max(low, Math.min(high, preferred))
+                            : (low + high) / 2;
+        return Math.max(0, Math.min(maxY, y));
+      }
       stages = [{ id: "ring", y: 0 }];
       ["cold", "hot", "sealed", "held"].forEach(function (id) {
         var el = document.getElementById(id);
         if (!el) return;
-        var top = el.getBoundingClientRect().top + window.scrollY;
-        /* section centre on viewport centre = effect fully composed */
-        stages.push({ id: id, y: Math.max(0, top + el.offsetHeight / 2 - vh / 2) });
+        var word = el.querySelector(".chapter-word");
+        var copy = el.querySelector(".chapter-copy");
+        var centre = docTop(el) + el.offsetHeight / 2 - vh / 2;
+        var y = (word && copy)
+          ? solve(docTop(word), docTop(copy) + copy.offsetHeight, centre)
+          : centre;
+        stages.push({ id: id, y: Math.max(0, y) });
       });
       var reviews = document.getElementById("reviews");
-      if (reviews) stages.push({ id: "reviews",
-        y: Math.max(0, reviews.getBoundingClientRect().top + window.scrollY - 56) });
+      if (reviews) {
+        var rWord = reviews.querySelector(".reviews-word");
+        var status = reviews.querySelector(".review-status");
+        var controls = reviews.querySelector(".review-controls");
+        var rBottomEl = status || controls;
+        stages.push({ id: "reviews", y: (rWord && rBottomEl)
+          ? solve(docTop(rWord), docTop(rBottomEl) + rBottomEl.offsetHeight,
+                  docTop(reviews) - safeTop + 16)
+          : Math.max(0, docTop(reviews) - 66) });
+      }
       var close = document.querySelector(".close");
-      if (close) stages.push({ id: "close",
-        y: Math.max(0, close.getBoundingClientRect().top + window.scrollY) });
+      if (close) {
+        var cCopy = close.querySelector(".close-copy");
+        var cImg = close.querySelector(".close-img");
+        var cTop = Math.min(cCopy ? docTop(cCopy) : Infinity,
+                            cImg ? docTop(cImg) : Infinity);
+        var cBottom = Math.max(
+          cCopy ? docTop(cCopy) + cCopy.offsetHeight : 0,
+          cImg ? docTop(cImg) + cImg.offsetHeight : 0);
+        stages.push({ id: "close", y: solve(cTop, cBottom,
+          docTop(close) + close.offsetHeight / 2 - vh / 2) });
+      }
+      /* max scroll is itself a composed resting place (footer text
+         clears the dock), never a clipped close section */
+      stages.push({ id: "footer", y: maxY });
       stages.sort(function (a, b) { return a.y - b.y; });
     }
     computeStages();
     window.addEventListener("resize", computeStages);
     window.addEventListener("load", computeStages);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(computeStages);
 
     function maxScroll() {
       return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
@@ -76,7 +124,7 @@ window.Orra = window.Orra || {};
           now - lastInput < 4500 && now > suppressSettleUntil &&
           !overlayOpen()) {
         var near = nearestStage(targetY);
-        if (near.dist > 2 && near.dist < vh * 0.38) settling = true;
+        if (near.dist > 2 && near.dist < vh * 0.32) settling = true;
       }
       if (settling) {
         var st = nearestStage(targetY).stage;
@@ -120,7 +168,7 @@ window.Orra = window.Orra || {};
         }
         if (now - lastInput < 4500 && now > suppressSettleUntil) {
           var near = nearestStage(targetY);
-          if (near.dist > 2 && near.dist < vh * 0.38) { settling = true; kick(); }
+          if (near.dist > 2 && near.dist < vh * 0.32) { settling = true; kick(); }
         }
       }, 650);
     }
@@ -130,7 +178,7 @@ window.Orra = window.Orra || {};
        so continued scrolling breaks through */
     function resist(y, dy) {
       var near = nearestStage(y);
-      var R = vh * 0.40;
+      var R = vh * 0.36;
       if (near.dist > R) return dy;
       var d = y - near.stage.y;
       var movingAway = d === 0 || (dy > 0) === (d > 0);

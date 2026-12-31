@@ -28,7 +28,7 @@
 
   /* ---------------- variant -> dock / word / close ---------------- */
   var lastWord = "";
-  function renderVariant() {
+  function renderVariant(e) {
     var v = Orra.state.get(), c = Orra.COLOURS[v.colour], s = Orra.SIZES[v.size];
     document.body.setAttribute("data-colour", v.colour);
     document.body.setAttribute("data-size", v.size);
@@ -36,7 +36,7 @@
     var word = $("#colourway-word");
     if (word && word.textContent !== c.name.toUpperCase()) {
       word.textContent = c.name.toUpperCase();
-      if (!reduced.matches && lastWord) {
+      if (!reduced.matches && lastWord && !(e && e.detail && e.detail.source === "ring")) {
         word.classList.remove("pop"); void word.offsetWidth; word.classList.add("pop");
       }
     }
@@ -51,6 +51,8 @@
       var out = Orra.stockOf(v.colour, b.dataset.size) === 0;
       b.disabled = out;
       b.title = out ? "Out of stock in " + c.name + " " + Orra.SIZES[b.dataset.size].label : "";
+      b.setAttribute("aria-label", Orra.SIZES[b.dataset.size].label + ", " +
+        Orra.money(Orra.SIZES[b.dataset.size].price) + (out ? ", out of stock in " + c.name : ""));
     });
     var st = Orra.state.stock();
     var stockEl = $("#dock-stock");
@@ -60,7 +62,7 @@
       var btn = $(sel); if (!btn) return;
       btn.disabled = st.n === 0;
       btn.textContent = st.n === 0 ? "Out of stock"
-        : (sel === "#close-add" ? "Add Bottle One to cart" : "Add to cart");
+        : "Add to cart";
     });
     var cv = $("#close-variant"), cp = $("#close-price"), ci = $("#close-img");
     if (cv) cv.textContent = c.name + " · " + s.label;
@@ -75,28 +77,45 @@
     });
   }
   document.addEventListener("orra:variant", renderVariant);
-  /* ring preview: word follows the front card while it is still moving */
+  /* one clock: the moment a new bottle centres, state (and therefore
+     word, field, dock name, swatch ring, price, stock) follows it.
+     Size is preserved; only an out-of-stock size is adjusted, on
+     settle, with an explanation — never silently. */
+  function nearestAvailableSize(colour, size) {
+    return Orra.SIZE_ORDER.filter(function (s) {
+      return Orra.stockOf(colour, s) > 0;
+    }).sort(function (a, b) {
+      return Math.abs(a - size) - Math.abs(b - size);
+    })[0] || size;
+  }
+  function fixOutOfStockSize(context) {
+    var v = Orra.state.get();
+    if (Orra.stockOf(v.colour, v.size) > 0) return;
+    var size = nearestAvailableSize(v.colour, v.size);
+    if (size === v.size) return;
+    Orra.state.set({ size: size }, context || "dock");
+    toast(Orra.COLOURS[v.colour].name + " " + Orra.SIZES[v.size].label +
+      " is out of stock — showing " + Orra.SIZES[size].label + " instead.");
+  }
   document.addEventListener("orra:ring-front", function (e) {
-    var word = $("#colourway-word"), c = Orra.COLOURS[e.detail.colour];
-    if (word && c) {
-      word.textContent = c.name.toUpperCase();
-      word.style.color = e.detail.colour === "bone" ? "var(--ink)" : "";
+    if (e.detail && e.detail.colour) {
+      Orra.state.set({ colour: e.detail.colour }, "ring");
     }
+  });
+  document.addEventListener("orra:ring-settle", function () {
+    fixOutOfStockSize("ring");
+    var v = Orra.state.get(), live = $("#ring-live");
+    if (live) live.textContent = Orra.COLOURS[v.colour].name + ", " +
+      Orra.SIZES[v.size].label + ", " + Orra.money(Orra.SIZES[v.size].price) +
+      ". " + Orra.state.stock().text;
   });
 
   $$(".dock-colours .swatch").forEach(function (b) {
     b.addEventListener("click", function () {
-      /* never land on a dead combination: if this colour is out of stock
-         in the current size, move to the nearest size that exists */
-      var cur = Orra.state.get(), size = cur.size;
-      if (Orra.stockOf(b.dataset.colour, size) === 0) {
-        size = Orra.SIZE_ORDER.filter(function (s) {
-          return Orra.stockOf(b.dataset.colour, s) > 0;
-        }).sort(function (a, b2) {
-          return Math.abs(a - cur.size) - Math.abs(b2 - cur.size);
-        })[0] || size;
-      }
-      Orra.state.set({ colour: b.dataset.colour, size: size }, "dock");
+      /* a swatch changes colour only — size and price stay put unless
+         that size is out of stock in the new colour (explained) */
+      Orra.state.set({ colour: b.dataset.colour }, "dock");
+      fixOutOfStockSize("dock");
     });
   });
   $$(".dock-sizes .size-btn").forEach(function (b) {
@@ -110,7 +129,9 @@
     var v = Orra.state.get();
     var res = Orra.cart.add(v.colour, v.size, 1);
     if (!res.ok) { toast(Orra.state.stock().text); return; }
-    if (res.capped) toast("That is all the stock there is — cart holds the lot.");
+    toast(Orra.COLOURS[v.colour].name + " " + Orra.SIZES[v.size].label +
+      (res.capped ? " — that is all the stock there is, cart holds the lot."
+                  : " added to your cart."));
     var cartBtn = $("#cart-open");
     Orra.flyToCart(fromBtn, cartBtn, v.colour, v.size, function () {
       Orra.drawer.open();
@@ -125,19 +146,29 @@
      Native <dialog> gives trap/Escape; we add scroll lock, backdrop
      click, and exact scroll + focus return to the opener. */
   var overlayReturn = null;
+  function overlayScrollState(dlg) {
+    var scrollable = dlg.scrollHeight > dlg.clientHeight + 4;
+    dlg.classList.toggle("is-scrollable", scrollable);
+    dlg.classList.toggle("at-end",
+      dlg.scrollTop + dlg.clientHeight >= dlg.scrollHeight - 8);
+  }
   function openOverlay(dlg, opener) {
     if (!dlg || dlg.open) return;
     overlayReturn = { el: opener || document.activeElement, y: window.scrollY };
     document.documentElement.style.overflow = "hidden";
     dlg.showModal();
+    dlg.scrollTop = 0;
+    overlayScrollState(dlg);
     var close = dlg.querySelector("[data-close-overlay]");
-    if (close) close.focus();
+    if (close) close.focus({ preventScroll: true });
   }
   function closeOverlay(dlg) {
     if (!dlg || !dlg.open) return;
     dlg.close();
   }
   $$("dialog.overlay").forEach(function (dlg) {
+    dlg.addEventListener("scroll", function () { overlayScrollState(dlg); },
+      { passive: true });
     dlg.addEventListener("close", function () {
       document.documentElement.style.overflow = "";
       if (overlayReturn) {
@@ -157,9 +188,6 @@
   $$("[data-open-sheet]").forEach(function (b) {
     b.addEventListener("click", function () { openOverlay($("#sheet-dialog"), b); });
   });
-  document.addEventListener("orra:ring-activate", function () {
-    openOverlay($("#sheet-dialog"), $("#ring-stage"));
-  });
   $$(".sheet-cell").forEach(function (cell) {
     cell.addEventListener("click", function () {
       if (cell.disabled) return;
@@ -168,6 +196,10 @@
       toast(Orra.COLOURS[cell.dataset.colour].name + " " +
         Orra.SIZES[cell.dataset.size].label + " set in the dock.");
     });
+  });
+
+  document.addEventListener("orra:drawer", function (e) {
+    document.body.classList.toggle("drawer-open", !!(e.detail && e.detail.open));
   });
 
   /* drawer proof link: close first, then jump */
@@ -200,7 +232,7 @@
       '<b>' + item.qty + '</b>' +
       '<button type="button" data-inc="' + idx + '" aria-label="One more">+</button></span> ' +
       '<button type="button" class="text-btn line-remove" data-remove="' + idx + '">Remove</button></div>' +
-      '<b>' + money(unit * item.qty) + '</b></div>';
+      '<b class="line-price">' + money(unit * item.qty) + '</b></div>';
   }
   function summaryHTML(t, delivery) {
     var rows = '<div><span>Subtotal</span><span>' + money(t.sub) + '</span></div>';
@@ -261,6 +293,10 @@
     var cartSummary = $("#cart-summary");
     if (cartSummary) cartSummary.innerHTML = items.length ? summaryHTML(t, "standard") : "";
 
+    $$("[data-hide-when-empty]").forEach(function (el) {
+      el.hidden = !items.length;
+    });
+    document.body.classList.toggle("cart-empty", !items.length);
     var checkoutBtn = $("#drawer-checkout");
     if (checkoutBtn) checkoutBtn.setAttribute("aria-disabled", String(!items.length));
     var cartCheckoutBtn = $("#cart-checkout-btn");
@@ -354,7 +390,25 @@
       if (sec) sec.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
     }
     function fieldVal(id) { var el = $(id); return el ? el.value : ""; }
-    function markErrors(errors) {
+    function errorSummary(sec, errors) {
+      if (!sec) return;
+      var box = sec.querySelector(".error-summary");
+      var msgs = Object.keys(errors).map(function (k) { return errors[k]; });
+      if (!msgs.length) { if (box) box.remove(); return; }
+      if (!box) {
+        box = document.createElement("div");
+        box.className = "error-summary";
+        box.setAttribute("role", "alert");
+        var head = sec.querySelector("h2");
+        if (head && head.nextSibling) sec.insertBefore(box, head.nextSibling);
+        else sec.appendChild(box);
+      }
+      box.innerHTML = "<b>" + (msgs.length === 1 ? "One thing to fix:"
+        : msgs.length + " things to fix:") + "</b><ul>" +
+        msgs.map(function (m) { return "<li>" + m + "</li>"; }).join("") + "</ul>";
+    }
+    function markErrors(errors, sec) {
+      errorSummary(sec, errors);
       var firstBad = null;
       Object.keys(errors).forEach(function (k) {
         var input = $("#co-" + k); if (!input) return;
@@ -367,7 +421,12 @@
         input.setAttribute("aria-invalid", "true");
         if (!firstBad) firstBad = input;
       });
-      if (firstBad) firstBad.focus();
+      var box = sec ? sec.querySelector(".error-summary") : null;
+      if (box) {
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+        box.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
+      } else if (firstBad) firstBad.focus();
       return !firstBad;
     }
     function clearErrors(ids) {
@@ -398,21 +457,43 @@
         postcode: fieldVal("#co-postcode") };
       clearErrors(Object.keys(fields));
       var res = Orra.validate.step(fields);
-      if (res.ok) showStep(2); else markErrors(res.errors);
+      if (res.ok) { errorSummary(steps[0], {}); showStep(2); } else markErrors(res.errors, steps[0]);
     });
     if (to3) to3.addEventListener("click", function () { showStep(3); });
     var back1 = $("#back-step-1"), back2 = $("#back-step-2");
     if (back1) back1.addEventListener("click", function () { showStep(1); });
     if (back2) back2.addEventListener("click", function () { showStep(2); });
 
+    /* Enter inside a step advances that step instead of submitting
+       the whole form into hidden payment fields */
+    form.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" || !e.target.matches("input")) return;
+      if (steps[0] && !steps[0].hidden) { e.preventDefault(); if (to2) to2.click(); }
+      else if (steps[1] && !steps[1].hidden) { e.preventDefault(); if (to3) to3.click(); }
+    });
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       if (!Orra.cart.count()) { toast("Your cart is empty — pick a colour first."); return; }
+      /* validate details first: never land on payment with silent
+         errors behind you */
+      var detailFields = { email: fieldVal("#co-email"), name: fieldVal("#co-name"),
+        address: fieldVal("#co-address"), city: fieldVal("#co-city"),
+        postcode: fieldVal("#co-postcode") };
+      var detailRes = Orra.validate.step(detailFields);
+      if (!detailRes.ok) {
+        showStep(1);
+        clearErrors(Object.keys(detailFields));
+        markErrors(detailRes.errors, steps[0]);
+        return;
+      }
+      errorSummary(steps[0], {});
+      if (steps[2] && steps[2].hidden) showStep(3);
       var fields = { cardname: fieldVal("#co-cardname"), card: fieldVal("#co-card"),
         expiry: fieldVal("#co-expiry"), cvc: fieldVal("#co-cvc") };
       clearErrors(Object.keys(fields));
       var res = Orra.validate.step(fields);
-      if (!res.ok) { markErrors(res.errors); return; }
+      if (!res.ok) { markErrors(res.errors, steps[2]); return; }
+      errorSummary(steps[2], {});
       var s = Orra.cart.summary(deliveryChoice);
       var orderNo = "ORRA-" + String(Math.floor(100000 + Math.random() * 900000));
       $("#confirm-order").textContent = orderNo;
@@ -519,7 +600,7 @@
       entries.forEach(function (en) {
         if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
       });
-    }, { threshold: 0.32 });
+    }, { threshold: 0.12 });
     $$(".chapter").forEach(function (ch) { io.observe(ch); });
   } else {
     $$(".chapter").forEach(function (ch) { ch.classList.add("in"); });

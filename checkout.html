@@ -46,7 +46,7 @@
         <div class="field full"><label for="co-name">Full name</label><input id="co-name" autocomplete="name" placeholder="Alex Rivers"><span class="error">Enter your name.</span></div>
         <div class="field full"><label for="co-address">Street address</label><input id="co-address" autocomplete="street-address" placeholder="14 Banksia Street"><span class="error">Enter a street address.</span></div>
         <div class="field"><label for="co-city">Suburb or city</label><input id="co-city" autocomplete="address-level2" placeholder="Newtown"><span class="error">Enter a suburb or city.</span></div>
-        <div class="field"><label for="co-postcode">Postcode</label><input id="co-postcode" inputmode="numeric" autocomplete="postal-code" placeholder="2042"><span class="error">Australian postcodes are 4 digits.</span></div>
+        <div class="field small"><label for="co-postcode">Postcode</label><input id="co-postcode" inputmode="numeric" autocomplete="postal-code" placeholder="2042"><span class="error">Australian postcodes are 4 digits.</span></div>
       </div>
       <div class="form-actions"><a class="text-btn" href="./cart.html">Back to cart</a>
       <button type="button" class="add-btn" id="to-step-2">Continue to delivery</button></div>
@@ -67,9 +67,9 @@
       <h2 id="step-3-title"><span class="mono">03</span>Payment</h2>
       <div class="form-grid">
         <div class="field full"><label for="co-cardname">Name on card</label><input id="co-cardname" autocomplete="cc-name" placeholder="Alex Rivers"><span class="error">Enter the name on the card.</span></div>
-        <div class="field full"><label for="co-card">Card number</label><input id="co-card" inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242"><span class="hint">Demo card only. A checksum runs locally; nothing is transmitted.</span><span class="error">That card number fails the checksum. Try 4242 4242 4242 4242.</span></div>
-        <div class="field"><label for="co-expiry">Expiry, MM/YY</label><input id="co-expiry" inputmode="numeric" autocomplete="cc-exp" placeholder="12/28"><span class="error">Enter a future expiry as MM/YY.</span></div>
-        <div class="field"><label for="co-cvc">CVC</label><input id="co-cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="123"><span class="error">CVC is 3 or 4 digits.</span></div>
+        <div class="field full"><label for="co-card">Card number</label><input id="co-card" inputmode="numeric" autocomplete="cc-number" placeholder="•••• •••• •••• ••••"><span class="hint">Demo card only. A checksum runs locally; nothing is transmitted.</span><span class="error">That card number fails the checksum. Try 4242 4242 4242 4242.</span></div>
+        <div class="field small"><label for="co-expiry">Expiry, MM/YY</label><input id="co-expiry" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY"><span class="error">Enter a future expiry as MM/YY.</span></div>
+        <div class="field small"><label for="co-cvc">CVC</label><input id="co-cvc" inputmode="numeric" autocomplete="cc-csc" placeholder="CVC"><span class="error">CVC is 3 or 4 digits.</span></div>
       </div>
       <div class="form-actions"><button type="button" class="text-btn" id="back-step-2">Back</button>
       <button type="submit" class="add-btn add-btn-big" id="place-order">Place demo order</button></div>

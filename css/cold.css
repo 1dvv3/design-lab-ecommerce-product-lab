@@ -1,0 +1,30 @@
+/* Cold/snow/frost overrides — owned by snow specialist (pass 8).
+   Loaded after style.css. Research: research-snow-realism.md.
+   - Falling snow is three depth layers on three canvases created by
+     effects.js: #weather-back (far, behind the stage bottle),
+     #weather (mid, subject plane, under chapter copy),
+     #weather-front (near lens flakes + settled snow on the Cold word;
+     z3 = weather level, above bottle z2, under chapter copy z5).
+   - Screen frost: grown fern texture baked by effects.js in three
+     growth stages, stacked divs crossfaded by amount. No CSS blur,
+     no elliptical mask, NO backdrop-filter (full-viewport backdrop
+     blur was a perf killer and erased fern-tip detail). It sits over
+     the scene and bottle edges but under chapter copy, header, dock.
+   - The old .snow-word icing band is retired; settled snow on the
+     word is a heightfield pile drawn on #weather-front. */
+
+#weather-back{position:fixed;inset:0;z-index:1;pointer-events:none}
+#weather-front{position:fixed;inset:0;z-index:3;pointer-events:none}
+
+.screen-frost{inset:0;z-index:2;filter:none;
+  -webkit-mask-image:none;mask-image:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  background-size:cover;background-position:center;
+  will-change:opacity;transform:none}
+
+.snow-word{display:none}
+
+/* frost canvas is repainted at 1.5x pattern resolution by effects.js;
+   keep it crisp, no blending tricks that wash colourway saturation */
+.frost-canvas{mix-blend-mode:normal}
+.screen-frost canvas{width:100%;height:100%;display:block}

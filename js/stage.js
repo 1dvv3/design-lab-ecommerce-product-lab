@@ -38,9 +38,9 @@ window.Orra = window.Orra || {};
   var POSES = {
     ring:   { rotate: 0, scale: 1,    y: 0 },
     cold:   { rotate: 0, scale: 1,    y: 0 },
-    hot:    { rotate: 0, scale: 1.02, y: -10 },
-    sealed: { rotate: 0, scale: 0.98, y: 8 },  /* upright, submerged (pass 5) */
-    held:   { rotate: 0, scale: 1.07, y: 0 }
+    hot:    { rotate: 0, scale: 1.01, y: -8 },
+    sealed: { rotate: 0, scale: 0.99, y: 6 },  /* upright, submerged (pass 5) */
+    held:   { rotate: 0, scale: 1.04, y: 0 }
   };
   var LAYER_FOR = { condensation: "cold", frost: "cold", steam: "hot", grip: "held" };
 
@@ -48,7 +48,10 @@ window.Orra = window.Orra || {};
     var stage = document.querySelector("[data-stage]");
     var bottle = document.querySelector("[data-stage-bottle]");
     var act1 = document.querySelector("[data-act1]");
-    var sections = Array.prototype.slice.call(document.querySelectorAll("[data-chapter]"));
+    /* section only: <body data-chapter> mirrors the active chapter and
+       must not enter the weight maths (it double-counted and shrank
+       the Held bottle / muddied its field) */
+    var sections = Array.prototype.slice.call(document.querySelectorAll("section[data-chapter]"));
     if (!stage || !bottle || !sections.length) return;
     var ringWrap = document.querySelector("[data-ring-wrap]") ||
                    document.querySelector("[data-ring]");
@@ -149,13 +152,21 @@ window.Orra = window.Orra || {};
         handoff = ar.height > 0 ? clamp01(-ar.top / (ar.height * 0.78)) : 0;
       } else handoff = 1;
 
+      /* held -> reviews: the bottle fades/shrinks away before the
+         opaque reviews edge can guillotine it */
+      var reviewsEl = document.getElementById("reviews");
+      var exitP = 0;
+      if (reviewsEl) {
+        var rTop = reviewsEl.getBoundingClientRect().top;
+        exitP = clamp01((vh * 0.94 - rTop) / (vh * 0.42));
+      }
       if (reduced.matches) {
         /* finished states, discretely; still one bottle — the front
            card hides whenever the stage bottle is the one showing */
         Object.keys(layers).forEach(function (id) {
           layers[id].style.opacity = id === active ? "1" : "0";
         });
-        var showStage = active !== "ring";
+        var showStage = active !== "ring" && exitP < 0.5;
         document.body.classList.toggle("handoff-on", showStage);
         document.body.classList.toggle("chapters-live", showStage);
         bottle.style.opacity = showStage ? "1" : "0";
@@ -201,13 +212,19 @@ window.Orra = window.Orra || {};
         poseMix.scale += pose.scale * w;
         poseMix.y += pose.y * w;
       });
+      var poseW = 0;
+      Object.keys(weights).forEach(function (id) { poseW += weights[id]; });
+      if (poseW > 0) {
+        poseMix.rotate /= poseW; poseMix.scale /= poseW; poseMix.y /= poseW;
+      }
       if (!poseMix.scale) poseMix.scale = 1;
       var hp = smooth(handoff, 0, 1);
-      var dx = flip.dx * (1 - hp), dy = flip.dy * (1 - hp) + poseMix.y * hp;
-      var scale = (flip.scale + (poseMix.scale - flip.scale) * hp);
+      var dx = flip.dx * (1 - hp);
+      var dy = flip.dy * (1 - hp) + poseMix.y * hp - 40 * exitP;
+      var scale = (flip.scale + (poseMix.scale - flip.scale) * hp) * (1 - 0.06 * exitP);
       bottle.style.transform = "translate(-50%,-50%) translate(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px) " +
         "rotate(" + (poseMix.rotate * hp).toFixed(2) + "deg) scale(" + scale.toFixed(4) + ")";
-      bottle.style.opacity = handedOff ? "1" : "0";
+      bottle.style.opacity = handedOff ? (1 - exitP).toFixed(3) : "0";
       var shadow = bottle.querySelector(".stage-shadow");
       if (shadow) shadow.style.opacity = (0.25 + 0.75 * hp).toFixed(3);
       applyStateLayers(false);

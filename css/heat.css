@@ -1,0 +1,208 @@
+/* Heat / sealed / steam overrides — owned by heat specialist (pass 8).
+   Loaded after style.css (and cold.css). Everything here overrides the
+   pass 6/7 heat rules in style.css; effects.js drives the amounts.
+
+   Pass 8 headline fixes:
+   H1 haze — glow rectangle dead (glow moved into the unmasked-feather
+      air layer), air above/around the cap genuinely refracts the
+      background (backdrop-filter SVG displacement, mouse-reactive
+      spring bend from effects.js), bottle clone feathered on all edges.
+   H2 melt text per-letter sag, flare = sunlight (no streak/orbs/ring),
+      cap steam curls and dissipates instead of permanent bars.
+   H3 sealed — tint lightened + caustic network, volumetric god rays,
+      no floor shadow, no tint halo.
+   H5 float/buoy/tilt stack calmed + shadow synced. */
+
+/* ---------- H1 · heat haze ---------- */
+/* The clone box now extends well past the bottle on every side and is
+   feathered by an elliptical mask, so no edge of the layer can ever
+   read as a rectangle. The warm glow that used to be guillotined by
+   this mask lives in .haze-air below instead. */
+.haze{inset:-30% -48% 38% -48%;overflow:hidden;
+  transform-origin:50% 33%;will-change:transform,opacity;
+  -webkit-mask-image:radial-gradient(ellipse 62% 58% at 50% 34%,#000 34%,rgba(0,0,0,.55) 58%,transparent 82%);
+          mask-image:radial-gradient(ellipse 62% 58% at 50% 34%,#000 34%,rgba(0,0,0,.55) 58%,transparent 82%)}
+.haze::before{display:none}
+.haze img{position:absolute;left:24.5%;top:32.6%;width:51%;height:108.7%;
+  object-fit:contain;filter:url(#haze-filter) blur(.5px)}
+/* The air itself: a fixed column over the cap whose backdrop — field,
+   vignette, sun glow, the word behind — is displaced by the same SVG
+   turbulence as the clone. Mask is a union of an ellipse above the cap
+   and a ring beside the bottle, so the bottle body is never warped
+   (no jelly bottle) while the air around it shimmers. The spring bend
+   (effects.js) transforms this layer around the cap anchor. */
+.haze-air{position:fixed;left:50%;top:2vh;width:min(540px,94vw);height:64vh;
+  z-index:2;pointer-events:none;opacity:0;visibility:hidden;
+  transform:translateX(-50%);transform-origin:50% 16%;
+  will-change:transform,opacity;
+  backdrop-filter:url(#haze-filter);
+  -webkit-backdrop-filter:url(#haze-filter);
+  /* ellipse radii are % of box size: keep them inside the box so the
+     mask is fully transparent before every edge (no rectangle) */
+  -webkit-mask-image:
+    radial-gradient(ellipse 47% 21% at 50% 13%,#000 38%,transparent 78%),
+    radial-gradient(ellipse 50% 42% at 50% 52%,transparent 38%,#000 56%,transparent 84%);
+          mask-image:
+    radial-gradient(ellipse 47% 21% at 50% 13%,#000 38%,transparent 78%),
+    radial-gradient(ellipse 50% 42% at 50% 52%,transparent 38%,#000 56%,transparent 84%);
+  -webkit-mask-composite:source-over;mask-composite:add}
+/* warm air glow, feathered by its own gradient inside the mask feather */
+.haze-air::before{content:"";position:absolute;inset:0;
+  background:radial-gradient(ellipse 68% 36% at 50% 15%,
+    rgba(255,208,152,.24),rgba(255,172,102,.09) 52%,transparent 74%);
+  mix-blend-mode:screen}
+/* engines without SVG backdrop displacement still get the warm column */
+@supports not (backdrop-filter:url(#haze-filter)){
+  .haze-air{background:radial-gradient(ellipse 70% 40% at 50% 16%,
+    rgba(255,196,138,.16),transparent 72%)}
+}
+
+/* ---------- H2 · cap steam: curls, drifts, dissipates ---------- */
+/* Box bottom sits at the cap top (was mid-grip at some phases). Wisps
+   are soft clustered puffs that rise, curl sideways, expand and fade
+   out completely before respawning — no permanent bars. The lean vars
+   couple them to the haze bend so steam + air move as one mass. */
+:root{--steam-lean:0deg;--steam-x:0px}
+.steam{top:-15.5%;left:50%;margin-left:-34px;width:68px;height:17%}
+.steam i{bottom:0;width:20px;height:100%;border-radius:50%;
+  background:
+    radial-gradient(ellipse 60% 26% at 50% 88%,rgba(252,246,236,.55),transparent 70%),
+    radial-gradient(ellipse 52% 30% at 38% 58%,rgba(250,243,231,.42),transparent 72%),
+    radial-gradient(ellipse 58% 34% at 62% 30%,rgba(248,240,226,.30),transparent 74%),
+    radial-gradient(ellipse 70% 30% at 50% 8%,rgba(246,238,222,.16),transparent 76%);
+  filter:blur(6px);opacity:0;transform-origin:50% 100%;
+  animation:steamcurl 3.4s ease-in-out infinite}
+.steam i:nth-child(1){left:2px;--drift:-13px;animation-delay:0s}
+.steam i:nth-child(2){left:24px;--drift:5px;animation-delay:1.15s;animation-duration:3.9s}
+.steam i:nth-child(3){left:46px;--drift:16px;animation-delay:2.25s;animation-duration:3.1s}
+@keyframes steamcurl{
+  0%{transform:translate(calc(var(--steam-x)*.15),12%) rotate(calc(var(--steam-lean)*.25)) scale(.62,.72);opacity:0}
+  22%{opacity:.85}
+  55%{transform:translate(calc(var(--drift)*.55 + var(--steam-x)*.6),-16%)
+       rotate(calc(var(--drift)*.28 + var(--steam-lean)*.7)) scale(.95,1.02);opacity:.6}
+  100%{transform:translate(calc(var(--drift) + var(--steam-x)),-44%)
+       rotate(calc(var(--drift)*.5 + var(--steam-lean))) scale(1.45,1.18);opacity:0}
+}
+
+/* ---------- H2 · sunflare = sunlight, not an artefact kit ---------- */
+/* Sun just out of frame top-right: one broad warm wash + a soft core,
+   no anamorphic streak, no ghost orbs, no ring. --fx/--fy follow the
+   pointer (range widened in effects.js so the follow is perceptible)
+   while staying subtle. */
+.sunflare{background:
+    radial-gradient(circle 560px at calc(93% + var(--fx)) calc(-7% + var(--fy)),
+      rgba(255,226,178,.92),rgba(255,186,116,.42) 40%,rgba(255,158,92,.14) 62%,transparent 76%),
+    radial-gradient(circle 150px at calc(93% + var(--fx)) calc(-7% + var(--fy)),
+      rgba(255,248,232,.95),rgba(255,232,196,.45) 55%,transparent 78%),
+    radial-gradient(ellipse 90% 62% at calc(88% + var(--fx)*.6) calc(2% + var(--fy)*.6),
+      rgba(255,196,132,.20),transparent 70%)}
+@media (max-width:640px){
+  .sunflare{background:
+    radial-gradient(circle 340px at calc(96% + var(--fx)) calc(-5% + var(--fy)),
+      rgba(255,226,178,.9),rgba(255,186,116,.4) 42%,transparent 74%),
+    radial-gradient(circle 96px at calc(96% + var(--fx)) calc(-5% + var(--fy)),
+      rgba(255,248,232,.95),transparent 76%)}
+}
+
+/* ---------- H2 · melt text: attached per-letter sag ---------- */
+/* Letters are split into spans by effects.js; each sags a different
+   amount (transform set inline from hot amount). The drip clone now
+   overlaps the glyph bottoms and stretches per-letter, so drips stay
+   attached to the letterforms instead of hanging as detached teeth. */
+.melt-main .ml,.melt-drip .ml{display:inline-block;transform-origin:50% 12%;
+  will-change:transform}
+.melt-drip{clip-path:inset(58% 0 -30% 0);transform:none;filter:blur(1.1px);
+  -webkit-mask-image:linear-gradient(to bottom,transparent 52%,#000 68%,rgba(0,0,0,.55) 92%,transparent 108%);
+          mask-image:linear-gradient(to bottom,transparent 52%,#000 68%,rgba(0,0,0,.55) 92%,transparent 108%)}
+.melt-drip .ml{transform-origin:50% 62%}
+
+/* ---------- H3 · SEALED underwater ---------- */
+/* Tint: light from the surface, not a dark wash. Bottle luminance is
+   compensated in effects.js (brightness/contrast/saturate by sealed
+   amount); here the tint itself stops crushing the cap to grey and
+   the caustic network (generated tile, --caustics-url from JS) plays
+   across the bottle. Slight inset + soft gradient kills the edge halo. */
+.water-tint{inset:.4% .8%;
+  background:
+    radial-gradient(ellipse 78% 30% at 50% 4%,rgba(196,234,255,.30),transparent 72%),
+    linear-gradient(100deg,rgba(140,205,240,.14),transparent 34%,transparent 68%,rgba(16,70,104,.16)),
+    linear-gradient(to bottom,rgba(30,110,146,.10),rgba(10,54,80,.20))}
+.water-tint::after{inset:-12% -18%;
+  background-image:var(--caustics-url,none),var(--caustics-url,none);
+  background-size:340px 340px,540px 540px;
+  background-position:0 0,90px 140px;
+  mix-blend-mode:screen;opacity:.13;
+  animation:causticdrift 11s ease-in-out infinite alternate}
+@keyframes causticdrift{
+  from{background-position:0 0,90px 140px}
+  to{background-position:64px -38px,-30px 60px}}
+/* God rays: shafts fanning from a surface origin above the frame,
+   three incommensurate periods so no two shafts match, depth falloff
+   down the frame and a gentler falloff over the copy side. Caustic
+   light network also plays on the field (::after), not just bottle. */
+.water-rays{background:
+    linear-gradient(to bottom,rgba(168,224,250,.34),rgba(140,205,240,.10) 18%,transparent 34%),
+    repeating-conic-gradient(from 168deg at 38% -24%,
+      transparent 0deg,rgba(170,226,252,.13) 2.6deg,transparent 6.5deg,transparent 11deg),
+    repeating-conic-gradient(from 174deg at 44% -30%,
+      transparent 0deg,rgba(150,214,248,.09) 3.8deg,transparent 9deg,transparent 17deg),
+    repeating-conic-gradient(from 162deg at 30% -18%,
+      transparent 0deg,rgba(190,236,255,.07) 1.8deg,transparent 5deg,transparent 23deg);
+  -webkit-mask-image:
+    linear-gradient(to bottom,#000 0,rgba(0,0,0,.72) 42%,transparent 82%),
+    linear-gradient(to right,#000 0,#000 58%,rgba(0,0,0,.45) 100%);
+          mask-image:
+    linear-gradient(to bottom,#000 0,rgba(0,0,0,.72) 42%,transparent 82%),
+    linear-gradient(to right,#000 0,#000 58%,rgba(0,0,0,.45) 100%);
+  -webkit-mask-composite:source-in;mask-composite:intersect;
+  animation:raysway 13s ease-in-out infinite alternate}
+.water-rays::after{content:"";position:absolute;inset:0;
+  background-image:var(--caustics-url,none),var(--caustics-url,none);
+  background-size:560px 560px,880px 880px;
+  background-position:40px 0,260px 180px;
+  mix-blend-mode:screen;opacity:.07;
+  -webkit-mask-image:linear-gradient(to bottom,#000 0,transparent 68%);
+          mask-image:linear-gradient(to bottom,#000 0,transparent 68%);
+  animation:causticfield 17s ease-in-out infinite alternate}
+@keyframes causticfield{
+  from{background-position:40px 0,260px 180px}
+  to{background-position:150px -70px,90px 60px}}
+@keyframes raysway{from{transform:translateX(-.7%) skewX(-.5deg)}
+  to{transform:translateX(.7%) skewX(.5deg)}}
+/* No dry-land floor shadow underwater: --shadow-p (effects.js) fades
+   it out with sealed amount; the breath keyframes read the same var
+   so float + shadow stay in sync. */
+:root{--shadow-p:1}
+.stage-shadow{animation:shadowbreath 6.5s ease-in-out infinite}
+@keyframes shadowbreath{
+  0%,100%{transform:translateX(-50%) scaleX(1);opacity:calc(var(--shadow-p)*.88)}
+  50%{transform:translateX(-50%) scaleX(.88);opacity:calc(var(--shadow-p)*.6)}}
+body[data-chapter="sealed"] .stage-shadow{opacity:calc(var(--shadow-p)*.88)}
+
+/* ---------- H4 · crossing field colour ---------- */
+/* Navy x clay crossfade went muddy mauve; a touch of saturation on the
+   two field layers keeps the crossing chromatic instead of grey. */
+[data-field-layer="hot"]{filter:saturate(1.35) brightness(1.04)}
+[data-field-layer="cold"]{filter:saturate(1.12)}
+[data-field-layer="sealed"]{filter:saturate(1.25)}
+
+/* ---------- H5 · float / buoy / tilt stack, composed ---------- */
+/* Smaller, slower float; gentler buoy; shadow breathes on the same
+   6.5s clock (6.4s buoy in sealed). Tilt is damped in effects.js.
+   A settled stop should feel settled. */
+body.chapters-live .bottle-inner{animation:bottlefloat 6.5s ease-in-out infinite}
+@keyframes bottlefloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+body[data-chapter="sealed"].chapters-live .bottle-inner{animation:buoy 6.4s ease-in-out infinite}
+@keyframes buoy{0%,100%{transform:translateY(0) rotate(-.9deg)}
+  50%{transform:translateY(-9px) rotate(.9deg)}}
+body[data-chapter="sealed"] .stage-shadow{animation-duration:6.4s}
+
+@media (prefers-reduced-motion:reduce){
+  .haze,.haze-air{display:none}
+  .steam i{animation:none;opacity:0}
+  .water-rays,.water-rays::after,.water-tint::after{animation:none}
+  body.chapters-live .bottle-inner,
+  body[data-chapter="sealed"].chapters-live .bottle-inner{animation:none}
+  .stage-shadow{animation:none;opacity:calc(var(--shadow-p)*.8)}
+  .melt-drip{display:none}
+}
