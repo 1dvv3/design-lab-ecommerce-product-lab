@@ -20,7 +20,7 @@
   /* Build marker: bumped with the ?v= cache-bust in the HTML.
      Footer shows it; ?debug=1 overlay prints it. Lets Daksh tell
      at a glance which build a phone (or a bfcache restore) runs. */
-  var BUILD = "v12";
+  var BUILD = "v13";
   window.Orra = window.Orra || {};
   Orra.BUILD = BUILD;
   function dbgLog(msg) { if (Orra.debugLog) Orra.debugLog(msg); }
@@ -139,30 +139,32 @@
   document.addEventListener("orra:variant", renderVariant);
 
   /* ---------------- dock-move controller ----------------
-     Why: ring.throwTo() springs with velocity kept and no cap;
-     a far exact-size card is up to 5 cards away and the spring
-     (k=52) builds 10+ cards/s, cycling colours/prices for ~4s.
-     ui.js cannot change ring physics, so it drives throwTo()
-     closed-loop from Orra.ring.debug():
+     One spring, one target, no closed loop. The old lead/brake
+     controller re-targeted throwTo() every frame from debug()
+     readings; at 1-5fps (4x CPU throttle) its lead/brake targets
+     flip-flopped, the ring oscillated around -0.5 at +-4.55 cards/s
+     despite the 2.2 cap, the 6s timeout committed Bone while the
+     ring was still springing to Clay, and the late settle clobbered
+     it back to Clay. Now:
        - destination = NEAREST card of that colour (colours repeat
          every 5 cards, so <=2.5 cards, always shortest path;
          centre card owns colour, dock owns size);
-       - lead target ~0.5 cards ahead, stepped as p moves;
-       - if velocity toward the destination exceeds VCAP, brake by
-         retargeting the spring at the current card until it drops
-         (hysteresis), then resume. Generated velocity stays
-         ~<=3.4 cards/s at 60fps, <=4.1 even at 10fps (simulated
-       + verified in browser);
+       - a single throwTo(destIndex, {maxVelocity}) — ring.js clamps
+         velocity inside its sub-stepped spring integration, so the
+         cap and the trajectory are frame-rate independent: no
+         oscillation, no flip-flop, settle always lands on dest;
        - tapping the swatch of the colour already front during
-         inertia still runs the controller, so it brakes and stops
-         THERE instead of sailing past (state.set would no-op).
+         inertia still runs the move, so it brakes and stops THERE
+         instead of sailing past (state.set would no-op);
+       - the 6s timeout is a last resort only (spring paused
+         off-screen / extreme jank): it hard-snaps the ring itself
+         to the destination via ring.snapTo(), which settles there
+         synchronously — front, state and dock agree, and no pending
+         settle can clobber the destination afterwards.
      Grabbing the ring (pointerdown on Act 1, or arrow keys)
-     cancels the move instantly; the ring's own drag takes over
-     with velocity already capped, so no backwards yank.
-     Ring-side ideal (noted for ring owner): throwTo(index,
-     {maxVelocity}) or a spring velocity clamp for dock moves. */
-  var DOCK_VCAP = 2.2; /* cards/s toward destination */
-  var dockMove = null; /* {colour,destIndex,braking,brakedOnce,raf,started,lastTarget} */
+     cancels the move instantly; the ring's own drag takes over. */
+  var DOCK_VCAP = 2.2; /* cards/s, enforced inside ring integration */
+  var dockMove = null; /* {colour,destIndex,timer,started} */
   var pendingSize = null; /* size chosen while ring moving; settle applies */
   var pendingFrontColour = null;
 
@@ -175,9 +177,6 @@
   }
   function ringCards() { return $$("[data-ring-card]"); }
   function pForIndex(i, from, n) { return i + Math.round((from - i) / n) * n; }
-  /* Math.round(-0.5) === 0 would collapse a leftward lead target
-     onto the current card; round halves away from zero instead. */
-  function symRound(x) { return Math.sign(x) * Math.floor(Math.abs(x) + 0.5); }
   function nearestColourIndex(colour, p, sizePref) {
     var cards = ringCards(), n = cards.length, best = -1, bestDist = 1e9;
     cards.forEach(function (card, i) {
@@ -238,7 +237,7 @@
   }
   function finishDockMove() {
     if (!dockMove) return;
-    cancelAnimationFrame(dockMove.raf);
+    clearTimeout(dockMove.timer);
     dbgLog("dock-move finish " + dockMove.colour);
     dockMove = null;
     applyPendingSize();
@@ -247,7 +246,7 @@
   }
   function cancelDockMove(reason) {
     if (!dockMove) return;
-    cancelAnimationFrame(dockMove.raf);
+    clearTimeout(dockMove.timer);
     dbgLog("dock-move cancel (" + reason + ") dest was " + dockMove.colour);
     dockMove = null;
     if (reason === "grab") {
@@ -256,51 +255,23 @@
       paintVariant({ colour: frontColour(), size: Orra.state.get().size }, {});
     }
   }
-  function dockMoveStep(move) {
+  /* Last resort only: the capped spring settles in ~2s of ring time
+     even for the farthest card, so reaching 6s means the spring
+     cannot run (off-screen pause, hidden tab, extreme jank where
+     dt-clamping slows ring time). Hard-snap the RING to the
+     destination — snapTo settles there synchronously, committing
+     the colour and firing the settle that finishes this move — so
+     front == dock == word == state and nothing is left springing
+     toward another colour to clobber it later. */
+  function dockMoveTimeout(move) {
     if (dockMove !== move) return;
-    var d = ringDbg(), cards = ringCards(), n = cards.length;
-    if (!d || !n) { finishDockMove(); return; }
-    if (d.mode === "drag") { cancelDockMove("grab"); return; }
-    if (performance.now() - move.started > 6000) {
-      /* Safety net (ring off-screen/paused): commit destination
-         rather than leaving the dock painted-but-uncommitted. */
-      dbgLog("dock-move timeout, committing " + move.colour);
-      Orra.state.set({ colour: move.colour }, "ring");
-      finishDockMove();
-      return;
-    }
-    var destP = pForIndex(move.destIndex, d.p, n);
-    var dist = destP - d.p;
-    if (d.mode === "idle" && d.front === move.destIndex && Math.abs(dist) < 0.02) {
-      finishDockMove(); return;
-    }
-    var target;
-    if (reduced.matches) {
-      target = destP;
-    } else {
-      var dir = dist > 0 ? 1 : dist < 0 ? -1 : (d.velocity < 0 ? -1 : 1);
-      var vd = d.velocity * dir; /* velocity toward destination */
-      if (move.braking && vd < DOCK_VCAP * 0.55) move.braking = false;
-      if (!move.braking && vd > DOCK_VCAP &&
-          (Math.abs(dist) > 0.25 || !move.brakedOnce)) {
-        move.braking = true; move.brakedOnce = true;
-      }
-      if (move.braking) {
-        /* Brake at the current card; if that IS the destination
-           (tapped front colour while sailing), brake one card
-           behind it so it stops there instead of overshooting. */
-        target = Math.abs(dist) <= 0.6 ? destP - dir : symRound(d.p - dir * 0.5);
-      } else if (Math.abs(dist) <= 0.75) {
-        target = destP;
-      } else {
-        target = symRound(d.p + dir * 0.5);
-      }
-    }
-    if (target !== move.lastTarget) {
-      move.lastTarget = target;
-      Orra.ring.throwTo(((target % n) + n) % n);
-    }
-    move.raf = requestAnimationFrame(function () { dockMoveStep(move); });
+    var d = ringDbg();
+    if (d && d.mode === "drag") { cancelDockMove("grab"); return; }
+    dbgLog("dock-move timeout, snapping ring to " + move.colour);
+    var snapped = !!(Orra.ring.snapTo && Orra.ring.snapTo(move.destIndex));
+    if (dockMove !== move) return; /* settle handler finished it */
+    if (!snapped) Orra.state.set({ colour: move.colour }, "ring");
+    finishDockMove();
   }
   function startDockMove(colour, sizeWanted) {
     var state = Orra.state.get();
@@ -340,11 +311,16 @@
       paintVariant(Orra.state.get(), {});
       return;
     }
-    dockMove = {
-      colour: colour, destIndex: destIndex, braking: false,
-      brakedOnce: false, raf: 0, started: performance.now(), lastTarget: null
+    var move = {
+      colour: colour, destIndex: destIndex,
+      timer: 0, started: performance.now()
     };
-    dockMoveStep(dockMove);
+    dockMove = move;
+    move.timer = setTimeout(function () { dockMoveTimeout(move); }, 6000);
+    /* Single spring straight to the destination card, velocity
+       capped inside ring integration. Set once, never re-targeted:
+       the settle event (or the timeout snap) ends the move. */
+    Orra.ring.throwTo(destIndex, { maxVelocity: DOCK_VCAP });
   }
 
   /* Ring front crossing: word only. The cascade (state, dock,
@@ -361,12 +337,17 @@
     if (dockMove && settled === dockMove.colour) {
       finishDockMove();
     } else if (dockMove) {
-      /* Intermediate settle at a lead/brake target (low fps can
-         let the spring settle there between controller frames):
-         not a cancellation — the controller resumes toward the
-         destination next frame. Grab/keyboard cancel explicitly.
+      /* A settle on some other colour while a dock move is live.
+         The single capped spring only ever settles on the
+         destination, and grab/keyboard cancel the move before
+         their settle — so this is a stray (e.g. a spring that was
+         already finishing as the move started). The move still
+         owns the destination: re-drive the one spring there.
          No size/price/OOS application until the real settle. */
-      dbgLog("dock-move intermediate settle " + settled + ", resuming to " + dockMove.colour);
+      dbgLog("dock-move stray settle " + settled + ", re-driving to " + dockMove.colour);
+      if (Orra.ring.throwTo) {
+        Orra.ring.throwTo(dockMove.destIndex, { maxVelocity: DOCK_VCAP });
+      }
       return;
     } else {
       applyPendingSize();

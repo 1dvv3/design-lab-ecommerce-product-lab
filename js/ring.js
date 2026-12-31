@@ -66,6 +66,7 @@ window.Orra = window.Orra || {};
     var p = 0, velocity = 0;   /* cards, cards/s */
     var mode = "idle";         /* idle | drag | inertia | spring | snap */
     var springTarget = 0, snapFrom = 0, snapTo = 0, snapStart = 0;
+    var springVelCap = VEL_MAX; /* dock moves pass a lower cap (see springTo) */
     var lean = 0;              /* smoothed velocity lean, deg */
     var energy = 0;            /* smoothed |velocity| for scale pop */
     var front = -1, suppressState = false;
@@ -180,7 +181,8 @@ window.Orra = window.Orra || {};
     }
 
     function settle() {
-      mode = "idle"; velocity = 0; /* lean/energy decay lazily in the idle loop */
+      mode = "idle"; velocity = 0; springVelCap = VEL_MAX;
+      /* lean/energy decay lazily in the idle loop */
       p = wrapIndex(Math.round(p)); /* keep p bounded across wraps */
       stage.classList.remove("is-moving");
       render();
@@ -202,8 +204,14 @@ window.Orra = window.Orra || {};
       document.dispatchEvent(new CustomEvent("orra:ring-settle", { detail: detail }));
     }
 
-    function springTo(target, keepVelocity) {
-      velocity = Math.max(-VEL_MAX, Math.min(VEL_MAX, velocity));
+    /* maxVelocity (dock moves): velocity is clamped INSIDE the spring
+       integration below, so the cap holds at any frame rate — the
+       sub-stepped integrator never sees a frame-rate-dependent target.
+       Every other caller omits it and gets the full VEL_MAX. */
+    function springTo(target, keepVelocity, maxVelocity) {
+      springVelCap = maxVelocity > 0
+        ? Math.min(VEL_MAX, maxVelocity) : VEL_MAX;
+      velocity = Math.max(-springVelCap, Math.min(springVelCap, velocity));
       if (reduced.matches) {
         snapFrom = p; snapTo = target; snapStart = performance.now();
         mode = "snap"; velocity = 0;
@@ -215,7 +223,21 @@ window.Orra = window.Orra || {};
       stage.classList.add("is-moving");
       startLoop();
     }
-    function goToIndex(i) { springTo(pForIndex(i, p), true); }
+    function goToIndex(i, opts) {
+      springTo(pForIndex(i, p), true, opts && opts.maxVelocity);
+    }
+    /* Hard-snap to a card and settle there, synchronously. Last-resort
+       for a dock move whose spring cannot run (off-screen pause, extreme
+       jank): p, front, state colour and the settle event all land on
+       the destination at once, so nothing pending can clobber it.
+       Refuses while a drag owns the ring. */
+    function snapToIndex(i) {
+      if (drag) return false;
+      springTarget = p = pForIndex(i, p);
+      velocity = 0;
+      settle();
+      return true;
+    }
 
     function frame(t) {
       raf = 0;
@@ -259,7 +281,7 @@ window.Orra = window.Orra || {};
           var h = Math.min(remaining, 8) / 1000;
           var accel = -SPRING_K * (p - springTarget) - SPRING_C * velocity;
           velocity += accel * h;
-          velocity = Math.max(-VEL_MAX, Math.min(VEL_MAX, velocity));
+          velocity = Math.max(-springVelCap, Math.min(springVelCap, velocity));
           p += velocity * h;
           remaining -= h * 1000;
         }
@@ -668,11 +690,13 @@ window.Orra = window.Orra || {};
 
     Orra.ring = {
       throwTo: goToIndex,
+      snapTo: snapToIndex,
       next: function () { springTo(Math.round(p) + 1, true); },
       prev: function () { springTo(Math.round(p) - 1, true); },
       frontIndex: function () { return front; },
       debug: function () {
         return { p: p, velocity: velocity, mode: mode, front: front, lean: lean, unit: unit,
+                 springTarget: springTarget, velCap: springVelCap,
                  axis: drag ? drag.axis : null,
                  targetP: drag ? drag.targetP : null,
                  dragScroll: !!window.__orraDragScroll };
