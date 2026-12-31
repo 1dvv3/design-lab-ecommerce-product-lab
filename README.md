@@ -7,9 +7,13 @@ bottom of the stage from first paint.
 
 ## Format
 
-The bottle never leaves the stage. Act 1 is a CSS 3D ring of ten cards
-(5 colourways × 2 sizes) that you throw — the front card is the selected
-colourway, and the giant outlined word behind the ring is its name. Scrolling
+The bottle never leaves the stage. Act 1 is a depth-of-field carousel of ten bottles (5 colourways × 2 sizes):
+the centre bottle is sharp and full-size, neighbours blur, shrink and fade
+toward the edges, and dragging swings the next colour out of the blur into
+focus with momentum and a spring settle. The centre bottle is the selected
+colourway, and the giant solid word high behind the bottles is its name.
+(The earlier CSS 3D ring was retired: flat cut-outs rotated edge-on read as
+broken slivers.) Scrolling
 pins the bottle centre-stage through four state chapters on changing fields:
 Cold (cobalt, condensation), Hot (clay, steam), Sealed (ink, tipped sideways),
 Held (sage, in hand). Each chapter carries one fact in prose and one review
@@ -31,7 +35,7 @@ floats on the pigment fields and the giant colourway name reads behind it.
 Made by generating each colourway on a studio field (sage regenerated
 without the hand), removing the background with rembg (isnet-general-use,
 alpha matting), then normalising every colourway to one canvas, height and
-baseline so ring/stage crossfades never jump. The original field photos
+baseline so carousel/stage crossfades never jump. The original field photos
 (`bottle-clay`, `bottle-cold`, `bottle-held`, `bottle-bone`, `bottle-ink`)
 remain as sources.
 

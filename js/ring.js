@@ -1,46 +1,35 @@
 "use strict";
-/* Orra ring — CSS 3D bent-card ring with throw physics (Design Lab v2).
-   The ring IS the gallery and the colourway picker: 10 cards
-   (5 colourways x 2 sizes), front card = selected variant.
+/* Orra carousel — depth-of-field colourway picker (Design Lab v2, pass 4).
+   Replaces the CSS 3D ring: flat cut-out bottles rotated edge-on read as
+   broken slivers, so bottles now always face the viewer on a horizontal
+   track. Centre bottle sharp/full-size/full colour; neighbours
+   progressively blur, shrink, fade and darken toward the edges, and
+   swing out of that blur into focus as you drag. 10 cards
+   (5 colourways x 2 sizes), centre card = selected variant.
 
-   DOM contract (layout builder):
-     <div data-ring tabindex="0">                 stage, perspective in CSS
-       <div data-ring-track>                      preserve-3d in CSS
-         <article data-ring-card data-colour="clay" data-size="750">
-           ...imagery...                          (layout owns card content)
-           <div data-ring-shade></div>            optional; added if missing
-           <div data-ring-sheen></div>            optional; added if missing
-         </article> x10
-       </div>
-       <div data-ring-shadow></div>               optional floor ellipse
-     </div>
-     <p data-ring-live aria-live="polite"></p>    optional announcer
-   If the track is empty, cards are built from Orra.RING_CARDS.
-   Radius: CSS var --ring-z on the stage (px), else derived from card width.
-   Optional buttons anywhere: [data-ring-prev] [data-ring-next].
-
-   Events on document:
-     orra:ring-front  {index, colour, size}  front card changed (preview)
-     orra:ring-settle {index, colour, size}  ring came to rest snapped;
-                                             variant state already updated
-     orra:ring-activate {index, colour, size} front card clicked/tapped
+   DOM contract unchanged from the ring (stage.js/ui.js depend on it):
+     <div data-ring tabindex="0"> <div data-ring-track>
+       <button data-ring-card data-colour data-size> x10
+     </div> <div data-ring-shadow></div> </div>
+     <p data-ring-live> announcer
+   Events on document (names kept): orra:ring-front / -settle / -activate
    Listens to orra:variant (dock/sheet) and springs to the matching card.
 
-   Physics (tuned, see report): velocity sampled over last 100ms;
-   inertia = exponential friction, tau 340ms; hand-off to spring at
-   |v| < 70deg/s; spring k=180, c=20, m=1 (zeta 0.75, one soft overshoot);
-   snap step 36deg. Grabbing mid-flight keeps velocity — never restarts
-   from rest. Transform/opacity only in the frame loop. */
+   Mechanics: position p in card units, continuous, wraps mod 10.
+   Drag maps px -> cards 1:1 with the track spacing; release keeps
+   velocity, inertia decays (tau 280ms), then a spring (k=120, c=16,
+   zeta ~0.73) snaps to the nearest card with one soft overshoot —
+   that overshoot plus a velocity lean is the "swing". Per-card style
+   is a pure function of signed offset d from centre: x compresses
+   toward the edges, scale/blur/brightness/saturation/opacity fall
+   off with |d|. Transform/filter/opacity only. */
 window.Orra = window.Orra || {};
 
 (function () {
-  var STEP = 36;
-  var TAU = 340;            /* inertia friction time constant, ms */
-  var SPRING_K = 180, SPRING_C = 20;
-  var INERTIA_MIN = 55;     /* deg/s: below this a release goes straight to spring */
-  var SPRING_HANDOFF = 70;  /* deg/s: inertia hands off to spring below this */
-  var BEND_PER_VEL = 0.011; /* deg of card flex per deg/s, clamped +-6 */
-  var DRIFT_SPEED = -1.6;   /* deg/s, only until first interaction */
+  var TAU = 280;             /* inertia friction time constant, ms */
+  var SPRING_K = 120, SPRING_C = 16;
+  var INERTIA_MIN = 0.45;    /* cards/s: below this, release springs directly */
+  var SPRING_HANDOFF = 0.55; /* cards/s: inertia hands off to spring below this */
 
   function init() {
     var stage = document.querySelector("[data-ring]");
@@ -48,107 +37,95 @@ window.Orra = window.Orra || {};
     stage.dataset.ringReady = "1";
     var track = stage.querySelector("[data-ring-track]") || stage;
     var cards = Array.prototype.slice.call(track.querySelectorAll("[data-ring-card]"));
-
-    if (!cards.length && Orra.RING_CARDS) {
-      track.innerHTML = Orra.RING_CARDS.map(function (combo) {
-        var c = Orra.COLOURS[combo[0]], s = Orra.SIZES[combo[1]];
-        var img = Orra.imageFor(combo[0]);
-        var visual = img
-          ? '<img src="' + img + '" alt="">'
-          : Orra.bottleSVG(combo[0], combo[1], "front");
-        return '<article data-ring-card data-colour="' + combo[0] + '" data-size="' + combo[1] + '">' +
-          '<div data-ring-field style="background:' + c.field + '">' + visual + '</div>' +
-          '<div data-ring-name>' + c.name + '</div>' +
-          '<div data-ring-meta><span>' + s.label + '</span><span>' + Orra.money(s.price) + '</span></div></article>';
-      }).join("");
-      cards = Array.prototype.slice.call(track.querySelectorAll("[data-ring-card]"));
-    }
     if (!cards.length) return;
     var N = cards.length;
-    var step = 360 / N;
 
     cards.forEach(function (card, i) {
       if (!card.id) card.id = "orra-ring-card-" + i;
       card.setAttribute("role", "option");
-      var c = Orra.COLOURS[card.dataset.colour], s = Orra.SIZES[card.dataset.size];
-      if (c && s && !card.getAttribute("aria-label")) {
-        card.setAttribute("aria-label", c.name + ", " + s.label + ", " + Orra.money(s.price) +
-          (Orra.stockOf(card.dataset.colour, card.dataset.size) === 0 ? ", out of stock" : ""));
-      }
-      ["shade", "sheen"].forEach(function (kind) {
-        if (!card.querySelector("[data-ring-" + kind + "]")) {
-          var el = document.createElement("div");
-          el.setAttribute("data-ring-" + kind, "");
-          el.setAttribute("aria-hidden", "true");
-          card.appendChild(el);
-        }
-      });
-      card._shade = card.querySelector("[data-ring-shade]");
-      card._sheen = card.querySelector("[data-ring-sheen]");
+      var img = card.querySelector("img");
+      if (img) img.draggable = false;
     });
     stage.setAttribute("role", "listbox");
-    if (!stage.getAttribute("aria-label")) stage.setAttribute("aria-label", "Colourway ring. Drag, or use arrow keys, to choose a colour.");
+    stage.setAttribute("aria-label",
+      "Colourway carousel. Drag to swing a colour into focus, or use left and right arrow keys. The centre bottle is the selected colour.");
     if (!stage.hasAttribute("tabindex")) stage.setAttribute("tabindex", "0");
-    stage.style.touchAction = "pan-y"; /* vertical scroll still works over the ring */
+    stage.style.touchAction = "pan-y"; /* vertical scroll still works over the hero */
 
     var shadow = stage.querySelector("[data-ring-shadow]");
     var live = document.querySelector("[data-ring-live]");
     var reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    var angle = 0, velocity = 0;         /* deg, deg/s */
-    var mode = "idle";                   /* idle | drag | inertia | spring | snap | drift */
+    var p = 0, velocity = 0;   /* cards, cards/s */
+    var mode = "idle";         /* idle | drag | inertia | spring | snap */
     var springTarget = 0, snapFrom = 0, snapTo = 0, snapStart = 0;
-    var bend = 0;                        /* smoothed velocity flex, deg */
-    var front = -1, interacted = false, suppressState = false;
-    var visible = true, hovered = false, focused = false;
-    var radius = 340, degPerPx = 0.34;
+    var lean = 0;              /* smoothed velocity lean, deg */
+    var front = -1, suppressState = false;
+    var visible = true;
+    var unit = 235, cardH = 479; /* px per card step, card height */
     var raf = 0, lastT = 0;
 
     function measure() {
       var w = stage.clientWidth || 900;
-      degPerPx = 0.34 * Math.max(0.8, Math.min(1.15, 900 / w));
-      var cssZ = parseFloat(getComputedStyle(stage).getPropertyValue("--ring-z"));
-      if (cssZ > 0) radius = cssZ;
-      else {
-        var cw = cards[0].offsetWidth || 240;
-        radius = Math.round((cw / 2) / Math.tan(Math.PI / N) * 0.82);
-      }
+      var cw = cards[0].offsetWidth || 215;
+      cardH = cards[0].offsetHeight || cw * 2.23;
+      unit = Math.min(cw * 1.1, Math.max(112, w * 0.34));
     }
-    function frontIndex() {
-      return ((Math.round(-angle / step) % N) + N) % N;
+    function wrapIndex(i) { return ((i % N) + N) % N; }
+    function frontIndex() { return wrapIndex(Math.round(p)); }
+    /* signed offset of card i from centre, in (-N/2, N/2] */
+    function offsetOf(i) {
+      var d = i - p;
+      d = ((d % N) + N) % N;
+      if (d > N / 2) d -= N;
+      return d;
     }
-    function nearestSnap(a) { return Math.round(a / step) * step; }
-    function snapForIndex(i, from) {
-      /* the snap angle that fronts card i, shortest way round from `from` */
-      var base = -i * step;
-      var k = Math.round((from - base) / 360);
-      return base + k * 360;
+    /* the p value that centres card i, shortest way round from `from` */
+    function pForIndex(i, from) {
+      return i + Math.round((from - i) / N) * N;
     }
 
     function render() {
-      track.style.transform = "rotateY(" + angle.toFixed(3) + "deg)";
       for (var i = 0; i < N; i++) {
-        var a = (i * step + angle) * Math.PI / 180;
-        var cos = Math.cos(a), sin = Math.sin(a);
-        var frontness = (cos + 1) / 2;                       /* 1 front, 0 back */
-        var scale = 0.84 + 0.16 * Math.pow(frontness, 1.4);
-        var cardBend = bend * (0.35 + 0.65 * frontness);
-        var card = cards[i];
-        card.style.transform = "rotateY(" + (i * step + cardBend).toFixed(3) + "deg) " +
-          "translateZ(" + radius + "px) scale(" + scale.toFixed(4) + ")";
-        card.style.zIndex = String(Math.round(cos * 100) + 100);
-        card.style.opacity = (0.42 + 0.58 * Math.pow(frontness, 1.3)).toFixed(3);
-        if (card._sheen) {
-          /* light band sweeps as the card turns; strongest at oblique angles */
-          var sheenO = Math.max(0, 1 - Math.abs(Math.abs(sin) - 0.64) * 2.4) * 0.5;
-          card._sheen.style.opacity = sheenO.toFixed(3);
-          card._sheen.style.transform = "translateX(" + (sin * 62).toFixed(1) + "%)";
+        var d = offsetOf(i), ad = Math.abs(d), card = cards[i];
+        if (ad > 4.6) {
+          if (card.style.opacity !== "0") {
+            card.style.opacity = "0";
+            card.style.pointerEvents = "none";
+          }
+          continue;
         }
+        /* x: linear near centre, compressing toward the edges */
+        var ax = ad <= 1 ? ad : 1 + (ad - 1) * 0.82;
+        var x = Math.sign(d) * ax * unit;
+        var scale = 1.14 / (1 + 0.34 * Math.pow(ad, 1.25));
+        /* bases stay roughly on one shelf line as bottles shrink */
+        var y = (1.14 - scale) * cardH * 0.4 + 6 * Math.pow(ad, 1.5);
+        var frontness = Math.max(0, 1 - ad / 2.2);
+        var rot = Math.max(-6, Math.min(6, d * 1.4)) +
+                  lean * (0.35 + 0.65 * frontness);
+        var blur = Math.min(18, 2.2 * Math.pow(ad, 1.6));
+        blur = Math.round(blur * 4) / 4;
+        var bright = Math.max(0.55, 1 - 0.13 * ad);
+        var sat = Math.max(0.6, 1 - 0.12 * ad);
+        var opacity = ad <= 2 ? 1 : Math.max(0, 1 - (ad - 2) * 0.38);
+
+        card.style.transform =
+          "translate(-50%,-50%) translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px) " +
+          "rotate(" + rot.toFixed(2) + "deg) scale(" + scale.toFixed(4) + ")";
+        card.style.filter =
+          "blur(" + blur + "px) brightness(" + bright.toFixed(3) + ") " +
+          "saturate(" + sat.toFixed(3) + ") " +
+          "drop-shadow(0 " + Math.round(34 * frontness) + "px " +
+          Math.round(30 * frontness) + "px rgba(0,0,0," + (0.38 * frontness).toFixed(3) + "))";
+        card.style.opacity = opacity.toFixed(3);
+        card.style.zIndex = String(100 - Math.round(ad * 10));
+        card.style.pointerEvents = ad > 2.5 ? "none" : "";
       }
       if (shadow) {
-        var stretch = 1 + Math.min(0.35, Math.abs(velocity) * 0.00045);
+        var stretch = 1 + Math.min(0.3, Math.abs(velocity) * 0.09);
         shadow.style.transform = "translateX(-50%) scaleX(" + stretch.toFixed(3) + ")";
-        shadow.style.opacity = String(0.5 + Math.min(0.25, Math.abs(velocity) * 0.0003));
+        shadow.style.opacity = String(0.55 + Math.min(0.25, Math.abs(velocity) * 0.07));
       }
       var f = frontIndex();
       if (f !== front) {
@@ -165,12 +142,13 @@ window.Orra = window.Orra || {};
     }
 
     function settle() {
-      mode = "idle"; velocity = 0; bend = 0;
+      mode = "idle"; velocity = 0; lean = 0;
+      p = wrapIndex(Math.round(p)); /* keep p bounded across wraps */
       stage.classList.remove("is-moving");
       render();
       var card = cards[front];
       var detail = { index: front, colour: card.dataset.colour, size: card.dataset.size };
-      if (live) {
+      if (live && Orra.COLOURS) {
         var c = Orra.COLOURS[detail.colour], s = Orra.SIZES[detail.size];
         live.textContent = c.name + ", " + s.label + ", " + Orra.money(s.price) + ". " +
           Orra.state.stock(detail.colour, detail.size).text;
@@ -184,7 +162,7 @@ window.Orra = window.Orra || {};
 
     function springTo(target, keepVelocity) {
       if (reduced.matches) {
-        snapFrom = angle; snapTo = target; snapStart = performance.now();
+        snapFrom = p; snapTo = target; snapStart = performance.now();
         mode = "snap"; velocity = 0;
       } else {
         springTarget = target;
@@ -194,77 +172,67 @@ window.Orra = window.Orra || {};
       stage.classList.add("is-moving");
       startLoop();
     }
-    function throwToIndex(i) {
-      interacted = true;
-      springTo(snapForIndex(i, angle), true);
-    }
+    function goToIndex(i) { springTo(pForIndex(i, p), true); }
 
     function frame(t) {
       raf = 0;
-      var dt = Math.min(50, t - lastT || 16.7);
+      var dt = Math.min(100, t - lastT || 16.7);
       lastT = t;
-      if (!visible || document.hidden) { return; } /* IO/visibility restarts us */
+      if (!visible || document.hidden) return; /* IO/visibility restarts us */
 
-      if (mode === "drift") {
-        if (hovered || focused || reduced.matches) { mode = "idle"; }
-        else { angle += DRIFT_SPEED * dt / 1000; velocity = DRIFT_SPEED; }
-      } else if (mode === "inertia") {
+      if (mode === "inertia") {
         velocity *= Math.exp(-dt / TAU);
-        angle += velocity * dt / 1000;
+        p += velocity * dt / 1000;
         if (Math.abs(velocity) < SPRING_HANDOFF) {
-          springTarget = nearestSnap(angle);
+          springTarget = Math.round(p);
           mode = "spring";
         }
       } else if (mode === "spring") {
         var remaining = dt;
         while (remaining > 0) {
           var h = Math.min(remaining, 8) / 1000;
-          var accel = -SPRING_K * (angle - springTarget) - SPRING_C * velocity;
+          var accel = -SPRING_K * (p - springTarget) - SPRING_C * velocity;
           velocity += accel * h;
-          angle += velocity * h;
+          p += velocity * h;
           remaining -= h * 1000;
         }
-        if (Math.abs(angle - springTarget) < 0.08 && Math.abs(velocity) < 7) {
-          angle = springTarget;
+        if (Math.abs(p - springTarget) < 0.02 && Math.abs(velocity) < 0.35) {
+          p = springTarget;
           settle();
           return;
         }
       } else if (mode === "snap") {
-        var p = Math.min(1, (t - snapStart) / 150);
-        var eased = 1 - Math.pow(1 - p, 3);
-        angle = snapFrom + (snapTo - snapFrom) * eased;
-        if (p >= 1) { angle = snapTo; settle(); return; }
+        var pr = Math.min(1, (t - snapStart) / 150);
+        var eased = 1 - Math.pow(1 - pr, 3);
+        p = snapFrom + (snapTo - snapFrom) * eased;
+        if (pr >= 1) { p = snapTo; settle(); return; }
       }
 
-      /* velocity bend, smoothed so it flexes rather than jittering */
-      var bendTarget = Math.max(-6, Math.min(6, velocity * BEND_PER_VEL));
-      bend += (bendTarget - bend) * Math.min(1, dt / 70);
+      /* velocity lean, smoothed so bottles swing rather than jitter */
+      var leanTarget = reduced.matches ? 0 :
+        Math.max(-6, Math.min(6, -velocity * 1.9));
+      lean += (leanTarget - lean) * Math.min(1, dt / 80);
       render();
       if (mode !== "idle" && mode !== "drag") startLoop();
-      else if (Math.abs(bend) > 0.01) startLoop();
-      else { bend = 0; render(); }
+      else if (Math.abs(lean) > 0.01) startLoop();
+      else { lean = 0; render(); }
     }
     function startLoop() {
       if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(frame); }
     }
 
-    /* ---------- pointer: drag, throw, click-to-front ---------- */
+    /* ---------- pointer: drag, throw, click-to-centre ---------- */
     var drag = null;
     var surface = stage.closest("[data-act1]") || stage.parentElement || stage;
-    cards.forEach(function (card) {
-      var img = card.querySelector("img");
-      if (img) img.draggable = false;
-    });
     surface.addEventListener("dragstart", function (e) { e.preventDefault(); });
     surface.addEventListener("pointerdown", function (e) {
       if (e.target.closest && e.target.closest("a,input,select,textarea")) return;
-      document.body.classList.add("has-dragged");
       if (e.button !== undefined && e.button !== 0) return;
-      interacted = true;
-      /* grabbing a moving ring keeps its velocity; samples re-seed from it */
+      document.body.classList.add("has-dragged");
+      /* grabbing a moving carousel keeps its velocity */
       drag = {
         id: e.pointerId, x: e.clientX, startX: e.clientX, startT: performance.now(),
-        samples: [{ t: performance.now(), a: angle }],
+        samples: [{ t: performance.now(), p: p }],
         card: (function (el) {
           while (el && el !== stage) {
             if (el.hasAttribute && el.hasAttribute("data-ring-card")) return el;
@@ -282,13 +250,15 @@ window.Orra = window.Orra || {};
       if (!drag || e.pointerId !== drag.id) return;
       var dx = e.clientX - drag.x;
       drag.x = e.clientX;
-      angle += dx * degPerPx;
+      p -= dx / unit; /* drag left -> next colour swings in from the right */
       var now = performance.now();
-      drag.samples.push({ t: now, a: angle });
+      drag.samples.push({ t: now, p: p });
       while (drag.samples.length > 2 && now - drag.samples[0].t > 100) drag.samples.shift();
-      /* live velocity so bend/shadow respond during the drag itself */
       var s0 = drag.samples[0];
-      velocity = now > s0.t ? (angle - s0.a) / (now - s0.t) * 1000 : 0;
+      velocity = now > s0.t ? (p - s0.p) / (now - s0.t) * 1000 : 0;
+      var leanTarget = reduced.matches ? 0 :
+        Math.max(-6, Math.min(6, -velocity * 1.9));
+      lean += (leanTarget - lean) * 0.35;
       render();
     });
     function endDrag(e, cancelled) {
@@ -301,19 +271,19 @@ window.Orra = window.Orra || {};
 
       if (!cancelled && travel < 7 && duration < 500 && clickedCard) {
         var idx = cards.indexOf(clickedCard);
-        if (idx === front && Math.abs(angle - nearestSnap(angle)) < 1) {
-          mode = "idle"; stage.classList.remove("is-moving"); velocity = 0; bend = 0; render();
+        if (idx === front && Math.abs(p - Math.round(p)) < 0.02) {
+          mode = "idle"; stage.classList.remove("is-moving"); velocity = 0; lean = 0; render();
           document.dispatchEvent(new CustomEvent("orra:ring-activate", {
             detail: { index: idx, colour: clickedCard.dataset.colour, size: clickedCard.dataset.size }
           }));
           return;
         }
-        if (idx >= 0) { throwToIndex(idx); return; }
+        if (idx >= 0) { goToIndex(idx); return; }
       }
       if (cancelled || reduced.matches || Math.abs(velocity) < INERTIA_MIN) {
-        springTo(nearestSnap(angle), !reduced.matches);
+        springTo(Math.round(p), !reduced.matches);
       } else {
-        velocity = Math.max(-1400, Math.min(1400, velocity));
+        velocity = Math.max(-3.4, Math.min(3.4, velocity));
         mode = "inertia";
         stage.classList.add("is-moving");
         startLoop();
@@ -321,29 +291,24 @@ window.Orra = window.Orra || {};
     }
     surface.addEventListener("pointerup", function (e) { endDrag(e, false); });
     surface.addEventListener("pointercancel", function (e) { endDrag(e, true); });
-    stage.addEventListener("mouseenter", function () { hovered = true; });
-    stage.addEventListener("mouseleave", function () { hovered = false; });
-    stage.addEventListener("focusin", function () { focused = true; });
-    stage.addEventListener("focusout", function () { focused = false; });
 
-    /* ---------- keyboard: arrows throw one card with the same spring ---------- */
+    /* ---------- keyboard ---------- */
     stage.addEventListener("keydown", function (e) {
       var dir = 0;
-      if (e.key === "ArrowRight") dir = -1;      /* next card */
-      else if (e.key === "ArrowLeft") dir = 1;   /* previous card */
-      else if (e.key === "Home") { e.preventDefault(); throwToIndex(0); return; }
+      if (e.key === "ArrowRight") dir = 1;       /* next colour */
+      else if (e.key === "ArrowLeft") dir = -1;  /* previous colour */
+      else if (e.key === "Home") { e.preventDefault(); goToIndex(0); return; }
       else return;
       e.preventDefault();
-      interacted = true;
-      var base = (mode === "spring") ? springTarget : nearestSnap(angle);
-      if (!reduced.matches && Math.abs(velocity) < 120) velocity = dir * 170;
-      springTo(base + dir * step, true);
+      var base = (mode === "spring") ? springTarget : Math.round(p);
+      if (!reduced.matches && Math.abs(velocity) < 0.6) velocity = dir * 1.1;
+      springTo(base + dir, true);
     });
     document.querySelectorAll("[data-ring-prev]").forEach(function (b) {
-      b.addEventListener("click", function () { interacted = true; springTo(nearestSnap(angle) + step, true); });
+      b.addEventListener("click", function () { springTo(Math.round(p) - 1, true); });
     });
     document.querySelectorAll("[data-ring-next]").forEach(function (b) {
-      b.addEventListener("click", function () { interacted = true; springTo(nearestSnap(angle) - step, true); });
+      b.addEventListener("click", function () { springTo(Math.round(p) + 1, true); });
     });
 
     /* ---------- external variant changes (dock swatches, contact sheet) ---------- */
@@ -361,14 +326,14 @@ window.Orra = window.Orra || {};
       if (target < 0 || target === front) return;
       suppressState = true;
       if (d.source === "init") {
-        angle = snapForIndex(target, 0); velocity = 0; mode = "idle";
+        p = target; velocity = 0; mode = "idle";
         render(); suppressState = false;
       } else {
-        throwToIndex(target);
+        goToIndex(target);
       }
     });
 
-    /* ---------- visibility / resize / drift ---------- */
+    /* ---------- visibility / resize ---------- */
     if ("IntersectionObserver" in window) {
       new IntersectionObserver(function (entries) {
         visible = entries[0].isIntersecting;
@@ -385,29 +350,24 @@ window.Orra = window.Orra || {};
     });
 
     measure();
-    /* start fronting the restored/default variant, no animation */
+    /* start centred on the restored/default variant, no animation */
     if (Orra.state) {
       var cur = Orra.state.get();
       for (var i = 0; i < N; i++) {
         if (cards[i].dataset.colour === cur.colour && cards[i].dataset.size === cur.size) {
-          angle = snapForIndex(i, 0); break;
+          p = i; break;
         }
       }
     }
     render();
-    if (!reduced.matches) {
-      setTimeout(function () {
-        if (!interacted && mode === "idle") { mode = "drift"; startLoop(); }
-      }, 700);
-    }
 
     Orra.ring = {
-      throwTo: throwToIndex,
-      next: function () { springTo(nearestSnap(angle) - step, true); },
-      prev: function () { springTo(nearestSnap(angle) + step, true); },
+      throwTo: goToIndex,
+      next: function () { springTo(Math.round(p) + 1, true); },
+      prev: function () { springTo(Math.round(p) - 1, true); },
       frontIndex: function () { return front; },
       debug: function () {
-        return { angle: angle, velocity: velocity, mode: mode, front: front, bend: bend, radius: radius };
+        return { p: p, velocity: velocity, mode: mode, front: front, lean: lean, unit: unit };
       }
     };
   }

@@ -27,15 +27,15 @@
 <main>
 <div data-stage-fields aria-hidden="true"></div>
 <div data-acts>
-<!-- ACT 1 · THE RING -->
+<!-- ACT 1 · THE CAROUSEL -->
 <section class="act-ring" id="ring-act" data-act1 data-chapter="ring" aria-label="Choose a colourway">
   <div class="colourway-word" id="colourway-word" aria-hidden="true">CLAY</div>
   <div class="ring-wrap" data-ring-wrap>
   <div class="ring-stage" id="ring-stage" data-ring tabindex="0" role="group"
-       aria-label="Ring of Bottle One colourways. Drag to throw it, or use left and right arrow keys. The front card is the selected colour.">
+       aria-label="Carousel of Bottle One colourways. Drag to swing a colour into focus, or use left and right arrow keys. The centre bottle is the selected colour.">
     <div class="ring" id="ring" data-ring-track>
-      <!-- 10 cards: 5 colourways × 2 sizes. JS (ring module) owns transforms after load;
-           nth-child transforms in CSS are the no-JS resting state. data-index 0 = front. -->
+      <!-- 10 cards: 5 colourways × 2 sizes. JS (ring module) owns transforms/filter
+           after load; centre card is sharp, edges dissolve into blur. data-index 0 = centre. -->
       <button type="button" class="ring-card" data-ring-card data-index="0" data-colour="clay" data-size="750" aria-label="Clay, 750 ml, $64">
         <img src="./assets/bottle-clay-cut.webp" alt="Orra Bottle One in Clay" width="440" height="980">
         <span class="card-meta"><b>Clay</b><span>750 ml · $64</span></span><span class="card-shade" data-ring-shade aria-hidden="true"></span><span class="card-sheen" data-ring-sheen aria-hidden="true"></span>
@@ -283,7 +283,7 @@
 
 <footer class="site-foot">
   <span>Orra is a fictional brand in a design lab. No real orders, no real payment, reviews are invented.</span>
-  <span><a href="./cart.html">Cart</a> · <a href="./checkout.html">Checkout</a> · <a href="#ring-act">Back to the ring</a></span>
+  <span><a href="./cart.html">Cart</a> · <a href="./checkout.html">Checkout</a> · <a href="#ring-act">Back to the colours</a></span>
 </footer>
 
 <!-- BUY DOCK · present from first paint, never moves -->
@@ -425,7 +425,7 @@
     <p><b id="ship-remaining">$90</b> <span id="ship-remaining-label">from free delivery</span></p>
     <div class="ship-bar" role="progressbar" aria-label="Progress to free delivery" aria-valuemin="0" aria-valuemax="90" aria-valuenow="0" id="ship-bar"><i id="ship-bar-fill"></i></div>
   </div>
-  <div class="drawer-body" id="drawer-body"><p class="drawer-empty">Nothing in here yet. The ring up top is the fun part.</p></div>
+  <div class="drawer-body" id="drawer-body"><p class="drawer-empty">Nothing in here yet. The carousel up top is the fun part.</p></div>
   <div class="drawer-foot" id="drawer-foot">
     <form class="promo" id="promo-form">
       <label class="sr-only" for="promo-input">Promo code</label>

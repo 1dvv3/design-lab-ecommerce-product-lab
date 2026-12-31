@@ -498,3 +498,28 @@ body[data-chapter="sealed"] .stage-shadow{opacity:.25}
 /* stage fixed: sticky unstuck near acts end and cropped the cap;
    reviews/close (z4, opaque) paint over it, so it only shows over chapters */
 [data-stage]{position:fixed;inset:0;height:auto;margin-top:0}
+
+/* ---------- pass 4: depth-of-field carousel, no 3D ring ----------
+   Bottles always face the viewer; ring.js positions them by offset from
+   centre and fades focus with |offset|. The track mask dissolves the
+   far edges into the field so nothing hard-cuts at the viewport edge. */
+.ring-stage{perspective:none;transform:none;overflow:visible}
+.ring{transform-style:flat;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 7%,#000 93%,transparent 100%);
+          mask-image:linear-gradient(to right,transparent 0,#000 7%,#000 93%,transparent 100%)}
+.ring-card{left:50%;top:50%;margin:0;aspect-ratio:440/980;backface-visibility:visible;
+  transform:translate(-50%,-50%);will-change:transform,filter,opacity}
+.ring-card:nth-child(n){transform:translate(-50%,-50%)} /* kill no-JS ring poses */
+.ring-card img{object-fit:contain}
+.ring-card.is-front img{filter:none} /* shadow now rides the card filter */
+/* colour name sits higher behind the bottles (Daksh: "text goes a bit higher") */
+.colourway-word{top:50%;transform:translateY(-82%)}
+.colourway-word.pop{animation-name:wordpop4}
+@keyframes wordpop4{0%{transform:translateY(-82%) scale(.965);opacity:.55}
+  100%{transform:translateY(-82%) scale(1);opacity:1}}
+@media (max-width:640px){
+  .colourway-word{top:9.5svh;transform:none}
+  .colourway-word.pop{animation-name:wordpop2m2}
+  .ring{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 10%,#000 90%,transparent 100%);
+                mask-image:linear-gradient(to right,transparent 0,#000 10%,#000 90%,transparent 100%)}
+}
