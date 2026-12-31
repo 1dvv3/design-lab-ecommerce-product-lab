@@ -685,3 +685,34 @@ body[data-chapter="hot"] .steam{opacity:var(--steam-p)}
 @media (prefers-reduced-motion:reduce){
   .bottle-tilt{transform:none!important}
 }
+
+/* ---------- pass 7: quick steam-off, heat haze, screen frost ----------
+   Daksh: steam was lingering deep into Hot (now a brief puff at the
+   crossing, effects.js), flare follows a tiny bit more, heat warps
+   the air, frost creeps onto the screen itself in Cold, and the
+   whole weather system pushed toward photoreal. */
+/* frozen window: generated frost texture (effects.js) graded to the
+   edges, centre clear; slight backdrop blur sells it as glass */
+.screen-frost{position:fixed;inset:-3%;z-index:50;pointer-events:none;opacity:0;
+  background-size:cover;background-position:center;filter:blur(.7px);
+  -webkit-mask-image:radial-gradient(ellipse 72% 68% at 50% 48%,transparent 42%,rgba(0,0,0,.55) 72%,#000 96%);
+          mask-image:radial-gradient(ellipse 72% 68% at 50% 48%,transparent 42%,rgba(0,0,0,.55) 72%,#000 96%);
+  will-change:opacity,transform}
+/* heat haze: displaced clone of the bottle's upper region — the air
+   above the cap refracts, feathering out before the grip ring */
+.haze{position:absolute;inset:0;pointer-events:none;opacity:0;
+  -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 30%,transparent 60%);
+          mask-image:linear-gradient(to bottom,#000 0,#000 30%,transparent 60%)}
+.haze::before{content:"";position:absolute;left:50%;top:-14%;width:118%;height:54%;
+  transform:translateX(-50%);border-radius:50%;
+  background:radial-gradient(ellipse,rgba(255,206,150,.26),rgba(255,170,100,.08) 52%,transparent 68%);
+  filter:blur(22px);mix-blend-mode:screen;
+  -webkit-mask-image:radial-gradient(ellipse,black 30%,transparent 72%);
+          mask-image:radial-gradient(ellipse,black 30%,transparent 72%)}
+.haze img{width:100%;height:100%;object-fit:contain;filter:url(#haze-filter)}
+/* cap steam wisps: finer, softer — a wisp, not a cloud */
+.steam i{width:6px;filter:blur(7px);
+  background:linear-gradient(to top,transparent,rgba(250,244,234,.5),transparent)}
+@media (prefers-reduced-motion:reduce){
+  .haze{display:none}
+}

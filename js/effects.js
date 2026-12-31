@@ -38,6 +38,11 @@ window.Orra = window.Orra || {};
     var meltTurb = document.querySelector("#melt-filter feTurbulence");
     var stageBottle = document.querySelector("[data-stage-bottle]");
     var bottleTilt = document.querySelector(".bottle-tilt");
+    var screenFrost = document.querySelector("[data-screen-frost]");
+    var haze = document.querySelector("[data-haze]");
+    var hazeImg = document.querySelector("[data-haze-img]");
+    var hazeDisp = document.getElementById("haze-disp");
+    var hazeOffset = document.getElementById("haze-offset");
     var coldWord = document.getElementById("cold-word");
     var stageImgs = Array.prototype.slice.call(document.querySelectorAll(".stage-img"));
 
@@ -72,13 +77,13 @@ window.Orra = window.Orra || {};
       function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
       /* base washes: heavy at base and cap, thin in the middle */
       var g = c.createLinearGradient(0, FH, 0, FH * 0.3);
-      g.addColorStop(0, "rgba(216,236,255,0.44)");
-      g.addColorStop(0.55, "rgba(208,230,252,0.18)");
-      g.addColorStop(1, "rgba(208,230,252,0)");
+      g.addColorStop(0, "rgba(220,239,255,0.54)");
+      g.addColorStop(0.55, "rgba(212,233,253,0.22)");
+      g.addColorStop(1, "rgba(212,233,253,0)");
       c.fillStyle = g; c.fillRect(0, 0, FW, FH);
       g = c.createLinearGradient(0, 0, 0, FH * 0.36);
-      g.addColorStop(0, "rgba(224,242,255,0.46)");
-      g.addColorStop(1, "rgba(224,242,255,0)");
+      g.addColorStop(0, "rgba(228,245,255,0.54)");
+      g.addColorStop(1, "rgba(228,245,255,0)");
       c.fillStyle = g; c.fillRect(0, 0, FW, FH);
       /* soft cold bloom patches so the wash isn't a flat gradient */
       for (var i = 0; i < 46; i++) {
@@ -105,8 +110,8 @@ window.Orra = window.Orra || {};
         c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
         for (i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
         c.strokeStyle = pass === 0
-          ? "rgba(140,185,230," + (0.05 + depth * 0.03).toFixed(2) + ")"
-          : "rgba(244,251,255," + (0.08 + depth * 0.045).toFixed(2) + ")";
+          ? "rgba(140,185,230," + (0.035 + depth * 0.02).toFixed(3) + ")"
+          : "rgba(246,252,255," + (0.05 + depth * 0.03).toFixed(3) + ")";
         c.lineWidth = w; c.lineCap = "round"; c.stroke();
         /* barbs along the frond, angled forward like a fern */
         if (depth >= 3) {
@@ -129,36 +134,36 @@ window.Orra = window.Orra || {};
       function forest(pass, ox, oy) {
         seed = 987654; /* same forest both passes */
         var i;
-        for (i = 0; i < 34; i++)
+        for (i = 0; i < 40; i++)
           branch(96 + rnd() * 252 + ox, 952 + oy, -Math.PI / 2 + (rnd() - 0.5) * 0.9,
-                 90 + rnd() * 185, 1.6, 5, pass);
-        for (i = 0; i < 22; i++)
+                 64 + rnd() * 138, 1.5, 5, pass);
+        for (i = 0; i < 26; i++)
           branch(136 + rnd() * 168 + ox, 44 + oy, Math.PI / 2 + (rnd() - 0.5) * 0.9,
-                 60 + rnd() * 125, 1.4, 5, pass);
-        for (i = 0; i < 20; i++) {
+                 46 + rnd() * 96, 1.3, 5, pass);
+        for (i = 0; i < 24; i++) {
           var left = i % 2 === 0;
           branch((left ? 96 : 348) + ox, 230 + rnd() * 660 + oy,
-                 (left ? 0 : Math.PI) + (rnd() - 0.5) * 0.8, 44 + rnd() * 95, 1.2, 4, pass);
+                 (left ? 0 : Math.PI) + (rnd() - 0.5) * 0.8, 34 + rnd() * 72, 1.1, 4, pass);
         }
       }
       forest(0, 1.6, 2.2);
       forest(1, 0, 0);
       /* speckle, denser low + cap */
       seed = 24681357;
-      for (i = 0; i < 2100; i++) {
+      for (i = 0; i < 3600; i++) {
         var y = FH - Math.pow(rnd(), 1.7) * FH;
-        c.fillStyle = "rgba(238,248,255," + (0.1 + rnd() * 0.5).toFixed(2) + ")";
-        c.beginPath(); c.arc(92 + rnd() * 260, y, 0.5 + rnd() * 1.8, 0, 6.283); c.fill();
+        c.fillStyle = "rgba(240,249,255," + (0.08 + rnd() * 0.42).toFixed(2) + ")";
+        c.beginPath(); c.arc(92 + rnd() * 260, y, 0.4 + rnd() * 1.3, 0, 6.283); c.fill();
       }
-      for (i = 0; i < 340; i++) {
-        c.fillStyle = "rgba(242,250,255," + (0.18 + rnd() * 0.55).toFixed(2) + ")";
-        c.beginPath(); c.arc(132 + rnd() * 176, 36 + rnd() * 190, 0.5 + rnd() * 1.6, 0, 6.283); c.fill();
+      for (i = 0; i < 520; i++) {
+        c.fillStyle = "rgba(244,251,255," + (0.14 + rnd() * 0.46).toFixed(2) + ")";
+        c.beginPath(); c.arc(132 + rnd() * 176, 36 + rnd() * 190, 0.4 + rnd() * 1.2, 0, 6.283); c.fill();
       }
-      /* sparkle glints: tiny four-point stars where crystals catch light */
-      for (i = 0; i < 90; i++) {
+      /* sparkle glints: rare, tiny — crystals catching light, not stars */
+      for (i = 0; i < 34; i++) {
         var gx = 96 + rnd() * 252, gy = FH - Math.pow(rnd(), 1.4) * FH;
-        var gr = 2.5 + rnd() * 5.5;
-        c.strokeStyle = "rgba(255,255,255," + (0.35 + rnd() * 0.5).toFixed(2) + ")";
+        var gr = 1.6 + rnd() * 3.2;
+        c.strokeStyle = "rgba(255,255,255," + (0.22 + rnd() * 0.34).toFixed(2) + ")";
         c.lineWidth = 0.8;
         c.beginPath();
         c.moveTo(gx - gr, gy); c.lineTo(gx + gr, gy);
@@ -168,6 +173,125 @@ window.Orra = window.Orra || {};
         c.beginPath(); c.arc(gx, gy, 0.9, 0, 6.283); c.fill();
       }
     })();
+
+    /* ---------- screen frost: frozen-window texture ----------
+       Fern dendrites seeded along the perimeter growing inward,
+       denser/longer at corners, fine crystal grain graded by distance
+       from the edge, soft bloom behind — then masked so the centre
+       stays clear glass. Painted once, used as a cover background. */
+    if (screenFrost) {
+      var SW = 1600, SH = 1000;
+      var sc = document.createElement("canvas");
+      sc.width = SW; sc.height = SH;
+      var c2 = sc.getContext("2d");
+      var sSeed = 987123;
+      function srnd() { sSeed = (sSeed * 16807) % 2147483647; return sSeed / 2147483647; }
+      /* soft bloom: corners first, then edge washes */
+      [[0, 0], [SW, 0], [0, SH], [SW, SH]].forEach(function (pt) {
+        var bg = c2.createRadialGradient(pt[0], pt[1], 0, pt[0], pt[1], SW * 0.42);
+        bg.addColorStop(0, "rgba(226,242,255,0.50)");
+        bg.addColorStop(0.5, "rgba(214,236,253,0.20)");
+        bg.addColorStop(1, "rgba(214,236,253,0)");
+        c2.fillStyle = bg; c2.fillRect(0, 0, SW, SH);
+      });
+      [[0, 0, SW, 0, 0, SH * 0.3], [0, SH, SW, SH, 0, SH * 0.7],
+       [0, 0, 0, SH, SW * 0.24, 0], [SW, 0, SW, SH, SW * 0.76, 0]].forEach(function (e) {
+        var lg = c2.createLinearGradient(e[0], e[1], e[4] || e[0], e[5] || e[1]);
+        if (e[4]) lg = c2.createLinearGradient(e[0], 0, e[4], 0);
+        else lg = c2.createLinearGradient(0, e[1], 0, e[5]);
+        lg.addColorStop(0, "rgba(220,240,255,0.34)");
+        lg.addColorStop(1, "rgba(220,240,255,0)");
+        c2.fillStyle = lg; c2.fillRect(0, 0, SW, SH);
+      });
+      /* dendrites growing inward from the perimeter */
+      function sBranch(x, y, ang, len, w, depth, pass) {
+        if (depth <= 0 || len < 4) return;
+        var steps = 5, cx = x, cy = y, a = ang, pts = [[cx, cy]];
+        for (var i = 0; i < steps; i++) {
+          a += (srnd() - 0.5) * 0.26;
+          cx += Math.cos(a) * len / steps;
+          cy += Math.sin(a) * len / steps;
+          pts.push([cx, cy]);
+        }
+        c2.beginPath(); c2.moveTo(pts[0][0], pts[0][1]);
+        for (i = 1; i < pts.length; i++) c2.lineTo(pts[i][0], pts[i][1]);
+        c2.strokeStyle = pass === 0
+          ? "rgba(150,195,235," + (0.05 + depth * 0.028).toFixed(3) + ")"
+          : "rgba(248,253,255," + (0.07 + depth * 0.04).toFixed(3) + ")";
+        c2.lineWidth = w; c2.lineCap = "round"; c2.stroke();
+        if (depth >= 3) {
+          for (i = 1; i < pts.length; i++) {
+            var bl = len * 0.15 * (1 - i / (pts.length + 1));
+            for (var sgn = -1; sgn <= 1; sgn += 2) {
+              var ba = ang + sgn * (0.74 + srnd() * 0.24);
+              c2.beginPath(); c2.moveTo(pts[i][0], pts[i][1]);
+              c2.lineTo(pts[i][0] + Math.cos(ba) * bl, pts[i][1] + Math.sin(ba) * bl);
+              c2.lineWidth = Math.max(0.5, w * 0.55); c2.stroke();
+            }
+          }
+        }
+        var kids = depth > 3 ? 3 : 2;
+        for (var k = 0; k < kids; k++)
+          sBranch(cx, cy, ang + (srnd() - 0.5) * 1.35,
+                  len * (0.52 + srnd() * 0.22), Math.max(0.5, w * 0.66), depth - 1, pass);
+      }
+      function sForest(pass, ox, oy) {
+        sSeed = 555111; /* same forest both passes */
+        var i, t, cornerBoost;
+        for (i = 0; i < 120; i++) {           /* top + bottom edges */
+          t = srnd();
+          cornerBoost = 0.55 + Math.pow(Math.abs(t - 0.5) * 2, 2.2) * 1.15;
+          var top = i % 2 === 0;
+          sBranch(t * SW + ox, (top ? -6 : SH + 6) + oy,
+                  (top ? Math.PI / 2 : -Math.PI / 2) + (srnd() - 0.5) * 0.85,
+                  (70 + srnd() * 150) * cornerBoost, 1.7, 5, pass);
+        }
+        for (i = 0; i < 84; i++) {            /* left + right edges */
+          t = srnd();
+          cornerBoost = 0.55 + Math.pow(Math.abs(t - 0.5) * 2, 2.2) * 1.15;
+          var left = i % 2 === 0;
+          sBranch((left ? -6 : SW + 6) + ox, t * SH + oy,
+                  (left ? 0 : Math.PI) + (srnd() - 0.5) * 0.85,
+                  (70 + srnd() * 150) * cornerBoost, 1.7, 5, pass);
+        }
+        for (i = 0; i < 90; i++) {            /* second row, shorter, finer */
+          var edge = i % 4, u = srnd();
+          var ex = edge === 0 ? u * SW : edge === 1 ? u * SW : edge === 2 ? 26 + srnd() * 70 : SW - 26 - srnd() * 70;
+          var ey = edge === 0 ? 26 + srnd() * 60 : edge === 1 ? SH - 26 - srnd() * 60 : u * SH;
+          var inward = Math.atan2(SH / 2 - ey, SW / 2 - ex);
+          sBranch(ex + ox, ey + oy, inward + (srnd() - 0.5) * 0.9,
+                  36 + srnd() * 84, 1.1, 4, pass);
+        }
+      }
+      sForest(0, 1.8, 2.4);
+      sForest(1, 0, 0);
+      /* crystal grain, density graded by distance from the nearest edge */
+      sSeed = 31415926;
+      var placed = 0, guard = 0;
+      while (placed < 15000 && guard++ < 90000) {
+        var gx2 = srnd() * SW, gy2 = srnd() * SH;
+        var edgeD = Math.min(gx2, SW - gx2, gy2 * 1.6, (SH - gy2) * 1.6) / (SW * 0.5);
+        if (srnd() > Math.pow(1 - Math.min(1, edgeD), 1.6)) continue;
+        c2.fillStyle = "rgba(242,250,255," + (0.10 + srnd() * 0.5).toFixed(2) + ")";
+        c2.beginPath();
+        c2.arc(gx2, gy2, 0.4 + srnd() * 1.5, 0, 6.283); c2.fill();
+        placed++;
+      }
+      /* clear the centre: elliptical destination-in grade */
+      c2.globalCompositeOperation = "destination-in";
+      c2.save();
+      c2.translate(SW / 2, SH / 2);
+      c2.scale(1, SH / SW);
+      var mg = c2.createRadialGradient(0, 0, SW * 0.16, 0, 0, SW * 0.58);
+      mg.addColorStop(0, "rgba(0,0,0,0)");
+      mg.addColorStop(0.55, "rgba(0,0,0,0.10)");
+      mg.addColorStop(0.8, "rgba(0,0,0,0.62)");
+      mg.addColorStop(1, "rgba(0,0,0,1)");
+      c2.fillStyle = mg;
+      c2.fillRect(-SW / 2, -SW / 2, SW, SW);
+      c2.restore();
+      screenFrost.style.backgroundImage = "url(" + sc.toDataURL("image/png") + ")";
+    }
 
     var silhouette = null, silhouetteSrc = null;
     function loadSilhouette(colour) {
@@ -182,6 +306,7 @@ window.Orra = window.Orra || {};
         el.style.webkitMaskImage = "url(" + src + ")";
         el.style.maskImage = "url(" + src + ")";
       });
+      if (hazeImg) hazeImg.src = src;
     }
     loadSilhouette(Orra.state ? Orra.state.get().colour : "clay");
     document.addEventListener("orra:variant", function (e) { loadSilhouette(e.detail.colour); });
@@ -208,7 +333,7 @@ window.Orra = window.Orra || {};
       if (amount <= 0.003 && wet <= 0.003) return;
       if (amount > 0.003) {
         c.globalCompositeOperation = "source-over";
-        try { c.filter = "blur(0.8px)"; } catch (e) {}
+        try { c.filter = "blur(1.1px)"; } catch (e) {}
         c.drawImage(frostPattern, 0, 0);
         try { c.filter = "none"; } catch (e) {}
         var capFront = (36 + amount * 250) / FH;
@@ -313,13 +438,13 @@ window.Orra = window.Orra || {};
       var seed = warm ? 424243 : 171717;
       function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
       var rgb = warm ? "255,240,226" : "238,246,252";
-      for (var i = 0; i < 64; i++) {
+      for (var i = 0; i < 96; i++) {
         var ang = rnd() * 6.283, dist = Math.pow(rnd(), 0.62) * S * 0.3;
         var bx = S / 2 + Math.cos(ang) * dist;
         var by = S / 2 + Math.sin(ang) * dist * 0.86;
-        var br = S * (0.09 + rnd() * 0.17) * (1 - dist / (S * 0.62));
+        var br = S * (0.07 + rnd() * 0.13) * (1 - dist / (S * 0.62));
         if (br < 3) continue;
-        var a = 0.05 + rnd() * 0.11;
+        var a = 0.03 + rnd() * 0.065;
         var g = c.createRadialGradient(bx, by, 0, bx, by, br);
         g.addColorStop(0, "rgba(" + rgb + "," + a.toFixed(3) + ")");
         g.addColorStop(0.62, "rgba(" + rgb + "," + (a * 0.45).toFixed(3) + ")");
@@ -329,8 +454,8 @@ window.Orra = window.Orra || {};
       }
       /* denser heart so the puff has a body, not just haze */
       var hg = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.3);
-      hg.addColorStop(0, "rgba(" + rgb + ",0.30)");
-      hg.addColorStop(0.6, "rgba(" + rgb + ",0.13)");
+      hg.addColorStop(0, "rgba(" + rgb + ",0.19)");
+      hg.addColorStop(0.6, "rgba(" + rgb + ",0.08)");
       hg.addColorStop(1, "rgba(" + rgb + ",0)");
       c.fillStyle = hg;
       c.beginPath(); c.arc(S / 2, S / 2, S * 0.3, 0, 6.283); c.fill();
@@ -390,8 +515,9 @@ window.Orra = window.Orra || {};
       var r = sec.getBoundingClientRect();
       return clamp01((vh * 0.84 - r.top) / (vh * 1.02));
     }
-    var lastChill = -1, lastMelt = -1, spawnAcc = 0;
-    var amounts = { cold: 0, hot: 0, sealed: 0, frost: 0, steam: 0, trans: 0 };
+    var lastChill = -1, lastMelt = -1, spawnAcc = 0, hazePhase = 0, lastScreenFrost = -1;
+    var amounts = { cold: 0, hot: 0, sealed: 0, frost: 0, steam: 0, trans: 0,
+                    screenFrost: 0, haze: 0 };
 
     function frame(t) {
       requestAnimationFrame(frame);
@@ -409,32 +535,41 @@ window.Orra = window.Orra || {};
       var hotAmt = gate * growOf(hotSec, vh) * clamp01((w.hot || 0) * 2.4);
       var sealedAmt = gate * growOf(sealedSec, vh) * clamp01((w.sealed || 0) * 2.4);
 
-      /* cold -> hot transition: 0 deep in Cold, 1 deep in Hot.
-         Frost recedes across it; steam puffs peak mid-crossing. */
+      /* cold -> hot crossing (pass 7: VERY quick — Daksh). The whole
+         steam-off happens inside 0.34vh of scroll right at the chapter
+         boundary: a brief puff, frost gone, bottle clean and warm by
+         the time Hot content is on screen. Nothing lingers. */
       var hotTop = hotSec.getBoundingClientRect().top;
       var coldTop = coldSec.getBoundingClientRect().top;
-      var trans = clamp01((vh * 0.74 - hotTop) / (vh * 0.98));
+      var cross = clamp01((vh * 0.68 - hotTop) / (vh * 0.34));
+      var trans = cross;
       var coldSeen = coldTop < vh * 0.55 ? 1 : 0;
       var sy = window.scrollY;
       var instVel = dt > 0 ? (sy - lastScrollY) / dt : 0;
       lastScrollY = sy;
       scrollVel += (instVel - scrollVel) * Math.min(1, dt * 7);
       var dirBoost = scrollVel >= -40 ? 1 : 0.38; /* gentler re-frosting upward */
-      var steamAmt = gate * coldSeen * smooth(trans, 0.16, 0.42) *
-                     (1 - smooth(trans, 0.8, 0.99)) * dirBoost;
-      /* frost outlives the cold weight so it is still visibly there,
-         receding, while the steam puffs off it mid-crossing */
-      var frostAmt = clamp01(coldAmt + steamAmt * 0.55) * (1 - smooth(trans, 0.55, 0.95));
-      var wetAmt = steamAmt * 0.9;
+      var steamAmt = gate * coldSeen * smooth(cross, 0.10, 0.40) *
+                     (1 - smooth(cross, 0.58, 0.92)) * dirBoost;
+      /* frost is gone by mid-crossing — before Hot copy settles */
+      var frostAmt = clamp01(coldAmt * 1.12) * (1 - smooth(cross, 0.04, 0.55));
+      var wetAmt = steamAmt * 0.85;
+      /* screen frost grows through Cold, melts off at the same quick
+         crossing; heat haze rises with the Hot chapter */
+      var screenFrostAmt = gate * smooth(coldAmt, 0.22, 0.85) *
+                           (1 - smooth(cross, 0.0, 0.42));
+      var hazeAmt = gate * smooth(hotAmt, 0.18, 0.72);
 
       if (reduced.matches) {
         coldAmt = w.cold > 0.5 ? 1 : 0;
         hotAmt = w.hot > 0.5 ? 0.55 : 0;
         sealedAmt = w.sealed > 0.5 ? 1 : 0;
         frostAmt = coldAmt; steamAmt = 0; wetAmt = 0;
+        screenFrostAmt = coldAmt * 0.85; hazeAmt = 0;
       }
       amounts.cold = coldAmt; amounts.hot = hotAmt; amounts.sealed = sealedAmt;
       amounts.frost = frostAmt; amounts.steam = steamAmt; amounts.trans = trans;
+      amounts.screenFrost = screenFrostAmt; amounts.haze = hazeAmt;
       var root = document.documentElement.style;
       root.setProperty("--cold-p", coldAmt.toFixed(3));
       root.setProperty("--hot-p", hotAmt.toFixed(3));
@@ -458,6 +593,31 @@ window.Orra = window.Orra || {};
 
       /* cold: frost, settled snow, chilled bottle (frost, not chapter) */
       drawFrost(frostAmt, wetAmt);
+      /* frozen window: creeps in from the edges, melts at the crossing */
+      if (screenFrost && Math.abs(screenFrostAmt - lastScreenFrost) > 0.004) {
+        lastScreenFrost = screenFrostAmt;
+        screenFrost.style.opacity = (screenFrostAmt * 0.94).toFixed(3);
+        screenFrost.style.transform =
+          "scale(" + (1.055 - screenFrostAmt * 0.055).toFixed(4) + ")";
+        var bf2 = screenFrostAmt > 0.02
+          ? "blur(" + (screenFrostAmt * 1.7).toFixed(2) + "px) brightness(" +
+            (1 + screenFrostAmt * 0.06).toFixed(3) + ")"
+          : "";
+        screenFrost.style.webkitBackdropFilter = bf2;
+        screenFrost.style.backdropFilter = bf2;
+      }
+      /* heat haze: displaced clone, noise scrolling upward = rising air */
+      if (haze && !reduced.matches) {
+        if (hazeAmt > 0.012) {
+          hazePhase = (hazePhase + dtReal * 52 * (0.35 + hazeAmt)) % 260;
+          haze.style.opacity = (hazeAmt * 0.96).toFixed(3);
+          if (hazeDisp) hazeDisp.setAttribute("scale", (hazeAmt * 11).toFixed(2));
+          if (hazeOffset) hazeOffset.setAttribute("dy", (-hazePhase).toFixed(1));
+        } else if (haze.style.opacity !== "0") {
+          haze.style.opacity = "0";
+          if (hazeDisp) hazeDisp.setAttribute("scale", "0");
+        }
+      }
       if (snowWord) snowWord.style.opacity = (frostAmt * 0.95).toFixed(3);
       if (sheen) sheen.style.opacity = (wetAmt * 0.85).toFixed(3);
       if (Math.abs(frostAmt - lastChill) > 0.01) {
@@ -479,21 +639,21 @@ window.Orra = window.Orra || {};
       /* hot: flare drifts subtly with the pointer; melt shimmers */
       if (flare) {
         flare.style.opacity = (clamp01((w.hot || 0) * 1.7) * (0.3 + 0.7 * hotAmt)).toFixed(3);
-        root.setProperty("--fx", (pointer.nx * 34).toFixed(1) + "px");
-        root.setProperty("--fy", (pointer.ny * 20).toFixed(1) + "px");
+        root.setProperty("--fx", (pointer.nx * 46).toFixed(1) + "px");
+        root.setProperty("--fy", (pointer.ny * 27).toFixed(1) + "px");
         flare.style.transform = "translate(" + ((1 - hotAmt) * 4).toFixed(2) + "vw," +
           ((1 - hotAmt) * -3).toFixed(2) + "vh) scale(" + (0.92 + hotAmt * 0.16).toFixed(3) + ")";
       }
       if (Math.abs(hotAmt - lastMelt) > 0.004 || (hotAmt > 0.02 && !reduced.matches)) {
         lastMelt = hotAmt;
-        if (meltDisp) meltDisp.setAttribute("scale", (hotAmt * 30).toFixed(1));
+        if (meltDisp) meltDisp.setAttribute("scale", (hotAmt * 22).toFixed(1));
         if (meltTurb && hotAmt > 0.02 && !reduced.matches) {
           var bf = 0.011 + Math.sin(t * 0.0011) * 0.0016;
           meltTurb.setAttribute("baseFrequency", bf.toFixed(5) + " 0.0022");
         }
         if (meltMain) meltMain.style.filter = hotAmt > 0.01 ? "url(#melt-filter)" : "";
         if (meltDrip) {
-          meltDrip.style.opacity = (hotAmt * 0.65).toFixed(3);
+          meltDrip.style.opacity = (hotAmt * 0.5).toFixed(3);
           meltDrip.style.transform = "scaleY(" + (1 + hotAmt * 1.05).toFixed(3) + ")";
         }
       }
@@ -506,39 +666,41 @@ window.Orra = window.Orra || {};
       ctx.clearRect(0, 0, W, H);
       if (reduced.matches) return;
 
-      /* --- steam-off puffs: ice evaporating off the bottle --- */
+      /* --- steam-off puffs: brief, at the crossing only (pass 7) --- */
       if (steamAmt > 0.02 && stageBottle) {
         var br = stageBottle.getBoundingClientRect();
         if (br.width > 40 && br.bottom > 0 && br.top < H) {
-          var rate = steamAmt * (30 + Math.min(44, Math.abs(scrollVel) * 0.045));
+          var rate = steamAmt * (24 + Math.min(34, Math.abs(scrollVel) * 0.035));
           spawnAcc += rate * dt;
-          while (spawnAcc >= 1 && puffs.length < 110) {
+          while (spawnAcc >= 1 && puffs.length < 72) {
             spawnAcc -= 1;
             var edgeBias = Math.random();
             var px = br.left + br.width * (0.5 + (edgeBias - 0.5) * 0.72);
             var py = br.top + br.height * (0.06 + Math.pow(Math.random(), 1.3) * 0.8);
             puffs.push({
               x: px, y: py,
-              r: br.width * (0.1 + Math.random() * 0.13),
-              vy: -(26 + Math.random() * 46), vx: (Math.random() - 0.5) * 22,
-              rot: Math.random() * 6.28, vrot: (Math.random() - 0.5) * 0.55,
-              age: 0, life: 1.5 + Math.random() * 1.5,
-              warm: trans
+              r: br.width * (0.08 + Math.random() * 0.1),
+              vy: -(34 + Math.random() * 52), vx: (Math.random() - 0.5) * 20,
+              rot: Math.random() * 6.28, vrot: (Math.random() - 0.5) * 0.5,
+              age: 0, life: 0.75 + Math.random() * 0.7,
+              warm: cross
             });
           }
         }
       } else spawnAcc = 0;
       for (var pi = puffs.length - 1; pi >= 0; pi--) {
         var pf = puffs[pi];
-        pf.age += dtP;
+        /* once the crossing is past, the cloud dies fast — no lingering */
+        pf.age += dtP * (steamAmt > 0.02 ? 1 : 2.6);
         if (pf.age >= pf.life) { puffs.splice(pi, 1); continue; }
         var lp = pf.age / pf.life;
         pf.vy -= 15 * dtP;                    /* buoyancy accelerates */
         pf.vx += Math.sin(pf.age * 1.7 + pf.rot) * 9 * dtP;
         pf.x += pf.vx * dtP; pf.y += pf.vy * dtP;
         pf.rot += pf.vrot * dtP;
-        var size = pf.r * (1 + lp * 3.1);
-        var alpha = Math.sin(Math.PI * Math.min(1, lp * 1.12)) * 0.52 * clamp01(steamAmt * 2.2 + 0.12);
+        var size = pf.r * (1 + lp * 2.3);
+        var alpha = Math.sin(Math.PI * Math.min(1, lp * 1.12)) * 0.38 *
+                    clamp01(steamAmt * 2.6);
         ctx.save();
         ctx.translate(pf.x, pf.y);
         ctx.rotate(pf.rot);
@@ -554,7 +716,7 @@ window.Orra = window.Orra || {};
 
       /* --- snow --- */
       var snowI = gate * clamp01((w.cold || 0) * 1.9) * smooth(coldAmt, 0.02, 0.3) *
-                  (1 - smooth(trans, 0.05, 0.55));
+                  (1 - smooth(cross, 0.0, 0.35));
       var bubI = gate * clamp01((w.sealed || 0) * 1.9) * smooth(sealedAmt, 0.02, 0.3);
       if (snowI > 0.01) {
         var surf = surfaces();
@@ -589,8 +751,8 @@ window.Orra = window.Orra || {};
           if (landed) continue;
           ctx.globalAlpha = (0.16 + fl.depth * 0.62) * snowI;
           if (fl.depth > 0.88) {
-            ctx.globalAlpha *= 0.5;
-            var ns = fl.r * 3.4;
+            ctx.globalAlpha *= 0.3;
+            var ns = fl.r * 2.7;
             ctx.save();
             ctx.translate(fl.x, fl.y); ctx.rotate(fl.rot);
             ctx.drawImage(flakeNear, -ns / 2, -ns / 2, ns, ns);
